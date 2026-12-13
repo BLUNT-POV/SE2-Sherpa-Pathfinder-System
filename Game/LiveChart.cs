@@ -8,7 +8,7 @@ using SE2Core;
 namespace SE2Drivetrain.Game;
 
 /// <summary>
-/// Metrics panel (Numpad 4; opens with the gauge). User 2026-12-12: no line charts - bars that obviously show the
+/// Metrics panel (Numpad 9; opens with the gauge). User 2026-12-12: no line charts - bars that obviously show the
 /// data. The body is built by SpecCompare.BuildCompare (what Sherpa did, incidents per km by slope ON vs OFF, the
 /// per-mode listing) and rebuilt only when its numbers change. UI thread only.
 /// </summary>

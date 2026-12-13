@@ -85,7 +85,7 @@ internal static partial class WheelControl
     private static readonly List<(Vector3D Pos, long Ms)> _announced = new();
 
     /// <summary>World unload / leaving the seat: nothing old is surveyed or drawn.</summary>
-    internal static void ClearPath() { _pathJob = null; _route = null; _pathLogMs = 0; _clearAnnounced = true; Interlocked.Increment(ref _pathGen); }
+    internal static void ClearPath() { _pathJob = null; _route = null; _pathLogMs = 0; _clearAnnounced = true; Interlocked.Increment(ref _pathGen); ClearMiniTrail(); }
     private static volatile bool _clearAnnounced;
     private static int _pathGen;   // bumped on clear: a survey started before it is thrown away
     private static long _pathLogMs;
@@ -105,6 +105,11 @@ internal static partial class WheelControl
             return;
         }
         long now = Environment.TickCount64;
+        {   // route minimap (MiniMap.cs): where the vehicle is and which way it faces, every step
+            Vector3 mapFwd = forward - skyUp * forward.Dot(skyUp);
+            if (mapFwd.LengthSquared() > 0.01f)
+                MiniMapPose(v.Name, hubCentre - (Vector3D)(skyUp * wheelRadius), Vector3.Normalize(mapFwd), skyUp, now);
+        }
         PathJob? job = _pathJob;
         // A survey from another vehicle, or left unfinished (stood up, sat again), starts over.
         if (job != null && (job.Vehicle != v.Name || now - job.StartedMs > 3000))

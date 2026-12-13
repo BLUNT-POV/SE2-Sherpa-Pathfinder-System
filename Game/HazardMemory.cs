@@ -36,6 +36,7 @@ internal static partial class WheelControl
     {
         _knownHazards.Clear();
         _hazardKeys.Clear();
+        _hazardVer++;   // minimap copy (MiniMap.cs)
         _farReplanReason = null;
     }
     private static string? _farReplanReason;
@@ -100,6 +101,7 @@ internal static partial class WheelControl
                 _knownHazards.RemoveAt(0);
             }
             _knownHazards.Add(p);
+            _hazardVer++;
             if (!newOnRoute && fr != null && job.Far != null && !inZone && !(goal != null && (p - goal.Position).Length() < ZoneM))
             {
                 double along = 0;

@@ -68,7 +68,7 @@ internal static partial class WheelControl
     private static DispatcherTimer? _gaugeTimer;
     // Key reminder column and spec card (right edge).
     private static StackPanel? _keyList, _specList;
-    private static Border? _keysPanel, _specPanel;
+    private static Border? _keysPanel;
     private static Border? _offPanel;     // Sherpa OFF: the one line left on screen (user 2026-12-12)
     private static StackPanel? _offStack;
     private static string _offShown = "";
@@ -120,6 +120,9 @@ internal static partial class WheelControl
             rows.Add((PluginKeys.Label("routeContinue", "Keyboard::Numpad2"), "Continue to next stop"));
             rows.Add((PluginKeys.Label("routeSkip", "Keyboard::Numpad0"), "Skip stop / cancel leaving"));
             rows.Add((PluginKeys.Label("pathHelp", "Keyboard::Numpad3"), _helpOn ? "Route info: ON" : "Route info: OFF"));
+            rows.Add((PluginKeys.Label("miniMap", "Keyboard::Numpad4"), _mapOn ? "Minimap: ON" : "Minimap: OFF"));
+            if (_mapOn)
+                rows.Add(($"{PluginKeys.Label("mapZoomIn", "Keyboard::NumpadAdd")}/{PluginKeys.Label("mapZoomOut", "Keyboard::NumpadSubtract")}", $"Map zoom: {ZoomLabel()}"));
         }
     Show:
         string shown = string.Join("|", rows.Select(r => r.Key + r.What));
@@ -170,7 +173,7 @@ internal static partial class WheelControl
             // (user 2026-12-08) Rollover left/right and front/back, stock vs Sherpa; no turning / route / stopping rows.
         }
         // 2026-12-09 (user): the specs panel = this vehicle's own facts only. Everything stock-vs-Sherpa
-        // (stiffness in a turn, measured ON vs OFF) lives in the metrics panel (Numpad 4, LiveChart.cs).
+        // (stiffness in a turn, measured ON vs OFF) lives in the metrics panel (Numpad 9, LiveChart.cs).
         if (g != null && g.OwnStiff > 0.001f)
             rows.Add(("Suspension stiffness (own)", $"{g.OwnStiff:0.00} of 1"));
         if (l != null)
@@ -255,6 +258,7 @@ internal static partial class WheelControl
         }
         _gaugeWasDown = down;
         ChartKeyCheck(dm);
+        MapKeyCheck(dm);   // route minimap (MiniMap.cs)
         bool sh = dm.Keyboard?.GetDigitalState(SherpaKey) ?? false;
         if (sh && !_sherpaWasDown && _seatedVehicle is { } fresh && _seatBlock?.Grid is Keen.Game2.Simulation.WorldObjects.CubeGrids.CubeGridComponent seatGrid)
         {   // 16:21 run: [SPS] removed from the old driver seat, Num7 still said "driver seat is ... [SPS]" - the seated
@@ -307,13 +311,13 @@ internal static partial class WheelControl
     {
         try
         {
-            if ((_gaugeOn || _specOn || _helpOn || _chartOn) && _gaugePanel == null && !BuildGauge())
+            if ((_gaugeOn || _specOn || _helpOn || _chartOn || _mapOn) && _gaugePanel == null && !BuildGauge())
             {
-                _gaugeOn = _specOn = _helpOn = _chartOn = false;   // screen not ready: the next press tries again
+                _gaugeOn = _specOn = _helpOn = _chartOn = _mapOn = false;   // screen not ready: the next press tries again
                 Log.Write("Anti-roll gauge: game screen not ready, press the key again.");
                 return;
             }
-            if (_gaugeOn || _specOn || _helpOn || _chartOn)
+            if (_gaugeOn || _specOn || _helpOn || _chartOn || _mapOn)
                 _gaugeTimer!.Start();
             else
                 _gaugeTimer?.Stop();
@@ -418,6 +422,7 @@ internal static partial class WheelControl
         layer.Children.Add(_gaugePanel);
         layer.Children.Add(_keysPanel);
         layer.Children.Add(_helpPanel);
+        layer.Children.Add(_mapPanel = BuildMiniMap(plate, dim));
         _gaugeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
         _gaugeTimer.Tick += (_, _) => UpdateGauge();
         return true;
@@ -442,6 +447,8 @@ internal static partial class WheelControl
                 SetPanelsVisible(false, false, false);
                 if (_chartPanel != null)
                     _chartPanel.IsVisible = false;
+                if (_mapPanel != null)
+                    _mapPanel.IsVisible = false;
                 ShowOffLine(bothOff && !TerminalOpen());
                 return;
             }
@@ -457,6 +464,7 @@ internal static partial class WheelControl
             }
             else
                 UpdateChart(g);
+            UpdateMiniMap();   // Pathfinder's minimap: shown with Sherpa ON or OFF
             if (_chartOn && !sherpaOff)
                 UpdateSpecCard(seated, g);   // the specs half of the info panel
             if (_gaugeOn)
@@ -572,6 +580,7 @@ internal static partial class WheelControl
         PositionHelp(screen);
         if (screen.Width <= 0 || screen.Height <= 0)
             return;
+        PositionMiniMap(screen);
         if (_contentHeight <= 0)
         {
             _gaugeContent.Measure(Size.Infinity);
@@ -602,13 +611,6 @@ internal static partial class WheelControl
             _chartPanel.Measure(Size.Infinity);
             Canvas.SetLeft(_chartPanel, 14);
             Canvas.SetTop(_chartPanel, screen.Height * 0.30);
-        }
-        if (_specPanel != null && _specPanel.IsVisible)
-        {
-            _specPanel.Measure(Size.Infinity);
-            Size s = _specPanel.DesiredSize;
-            Canvas.SetLeft(_specPanel, Math.Max(0, screen.Width - s.Width - KeysRightMargin));
-            Canvas.SetTop(_specPanel, Math.Max(0, bottom - s.Height));
         }
     }
 
@@ -642,8 +644,6 @@ internal static partial class WheelControl
             _gaugePanel.IsVisible = cluster;
         if (_keysPanel != null)
             _keysPanel.IsVisible = cluster;
-        if (_specPanel != null)
-            _specPanel.IsVisible = spec;
         if (_helpPanel != null)
             _helpPanel.IsVisible = help;
     }
