@@ -1,0 +1,35 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Tall icon in dial</title>
+<style>body{margin:0;font-family:system-ui,sans-serif;background:#c8a675}
+.wrap{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;padding:16px}
+.card{background:rgba(0,0,0,0.30);border-radius:10px;padding:6px 12px 8px;text-align:center;min-width:230px}
+.nums{display:flex;justify-content:space-around;color:#f2f2f2;font-size:12px;margin-top:2px}.nums b{font-size:16px;font-weight:500}
+.ctl{display:flex;align-items:center;gap:10px;font-size:13px;margin:6px 16px;max-width:520px}.ctl input{flex:1}</style></head><body>
+<div class="wrap"><div class="card"><div style="font-size:11px;color:#d8d8d8;letter-spacing:1px;">ANTI-ROLL</div>
+<div id="warn" style="height:22px;font-size:16px;font-weight:500;letter-spacing:1px;"></div>
+<svg id="d" width="260" height="260" viewBox="-110 -110 220 220"></svg>
+<div class="nums"><span>ROLL <b id="r"></b></span><span>PITCH <b id="p"></b></span></div></div>
+<div class="card" style="padding:12px"><svg id="big" width="420" height="186" viewBox="-48 -50 140 62"></svg></div></div>
+<div class="ctl"><label style="min-width:90px">Lean (roll)</label><input id="roll" type="range" min="-70" max="70" value="12"></div>
+<div class="ctl"><label style="min-width:90px">Slope (pitch)</label><input id="pitch" type="range" min="-70" max="70" value="10"></div>
+<script src="vec.js"></script><script src="vecr.js"></script><script>
+const S=+(new URLSearchParams(location.search).get("s")||1.431);const b={L:28,R:30,U:40,D:34};const NS='http://www.w3.org/2000/svg';
+const mk=svg=>(t,a,p)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);(p||svg).appendChild(e);return e;};
+const bg=document.getElementById('big'),eb=mk(bg);vec(eb,eb("g",{}),false);vecr(eb,eb("g",{transform:"translate(66,0)"}),false);
+const svg=document.getElementById('d'),el=mk(svg);const SPAN=60,G=1.1,R=94;
+function color(t){if(t<0.7)return '#5ad26e';if(t>=0.9)return '#ff5046';const k=(t-0.7)/0.2;return `rgb(255,${Math.round(190-110*k)},${Math.round(40+30*k)})`;}
+function ap(deg,r,down){const a=Math.max(-SPAN,Math.min(SPAN,deg))*G*Math.PI/180;return down?[r*Math.sin(a),r*Math.cos(a)]:[r*Math.sin(a),-r*Math.cos(a)];}
+function arc(d0,d1,down,col,w){let d='';for(let i=0;i<=14;i++){const v=d0+(d1-d0)*i/14;const [x,y]=ap(v,R,down);d+=(i?'L':'M')+x.toFixed(1)+' '+y.toFixed(1);}el('path',{d,fill:'none',stroke:col,'stroke-width':w});}
+function zones(lim,s,down){const c=lim*.7,g=lim*.9;arc(0,s*c,down,'#7fd18f',5);arc(s*c,s*g,down,'#ffbe28',6);arc(s*g,s*SPAN,down,'#ff5046',6);}
+function ticks(down){for(let d=-60;d<=60;d+=10){const [x1,y1]=ap(d,R+5,down);const [x2,y2]=ap(d,R+(d%30?9:12),down);el('line',{x1,y1,x2,y2,stroke:'#cfcfcf','stroke-width':d%30?1:2});}}
+function ptr(deg,down,col){const [x,y]=ap(deg,R-9,down);const a=Math.max(-SPAN,Math.min(SPAN,deg))*G;el('polygon',{points:'-7,0 7,0 0,-12',fill:col,stroke:'#111','stroke-width':1,transform:`translate(${x},${y}) rotate(${down?180-a:a})`});}
+function draw(){const roll=+document.getElementById('roll').value,pitch=+document.getElementById('pitch').value;
+ const rs=Math.abs(roll)+'° '+(roll>0?'R':roll<0?'L':''),ps=Math.abs(pitch)+'° '+(pitch>0?'UP':pitch<0?'DN':'');
+ document.getElementById('r').textContent=rs;document.getElementById('p').textContent=ps;
+ const tr=Math.abs(roll)/(roll>=0?b.R:b.L),tp=Math.abs(pitch)/(pitch>=0?b.U:b.D);svg.innerHTML='';
+ el('circle',{cx:0,cy:0,r:108,fill:'rgba(10,10,10,0.72)'});el("line",{x1:-80,y1:-9,x2:80,y2:-9,stroke:'#9a9a9a','stroke-width':1,'stroke-dasharray':'4 4'});
+ zones(b.R,1,false);zones(b.L,-1,false);ticks(false);ptr(roll,false,color(tr));zones(b.U,1,true);zones(b.D,-1,true);ticks(true);ptr(pitch,true,color(tp));
+ const gr=el("g",{transform:`translate(0,-25) rotate(${roll}) scale(1.05)`});vecr(el,gr,false);
+ const gs=el("g",{transform:`translate(0,37.5) rotate(${-pitch}) scale(${S}) translate(2.45,11.35)`});vec(el,gs,false);
+ const w=document.getElementById('warn');const t=Math.max(tr,tp);if(t>=0.9){w.textContent='DANGER';w.style.color='#ff5046';}else if(t>=0.7){w.textContent='CAUTION';w.style.color=color(t);}else w.textContent='';}
+for(const id of ['roll','pitch'])document.getElementById(id).oninput=draw;draw();
+</script></body></html>

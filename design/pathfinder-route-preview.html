@@ -1,0 +1,66 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Pathfinder route - preview</title>
+<style>body{margin:0;background:#0b0b0b;color:#ccc;font:14px system-ui,sans-serif}#bar{display:flex;gap:10px;align-items:center;padding:10px 14px;flex-wrap:wrap}
+button{background:#1b1b1b;color:#ddd;border:1px solid #333;border-radius:6px;padding:5px 10px;cursor:pointer}button.on{border-color:#5ad26e;color:#fff}
+label{display:flex;gap:6px;align-items:center}canvas{display:block;margin:0 auto}#note{padding:6px 14px;color:#888;font-size:12px;max-width:1000px}</style></head><body>
+<div id="bar"><span id="pick"></span><label>Camera height <input id="cam" type="range" min="4" max="40" value="16"></label><label><input id="dbg" type="checkbox"> show what it rejected</label></div>
+<canvas id="c"></canvas>
+<div id="note">Preview only. Made-up terrain. The route is found the way the mod would: ground heights every 2 m ahead (rays from above), each step checked against the vehicle's limits (climb 30&deg;, side tilt 70 % of its tip angle, drops), easiest way wins. Green = easy, yellow = harder stretch. Nothing drivable = no line.</div>
+<script>
+const cv=document.getElementById('c');cv.width=Math.min(1100,innerWidth-10);cv.height=Math.round(cv.width*0.58);const g=cv.getContext('2d');
+const CELL=2,NX=50,NZ=60;   // 100 m wide, 120 m ahead
+const CLIMB=30,TILT=0.7*51,SOFT=0.6;   // degrees (buggy: tips at 51 deg)
+const SCEN={
+ 'Drop over the rise':(x,z)=>hills(x,z)+rise(x,z)-hole(x,z,2,62,9,14),
+ 'Sinkhole + steep side slope':(x,z)=>hills(x,z)-hole(x,z,-4,45,8,12)+Math.max(0,x-6)*0.9*Math.min(1,Math.max(0,(z-20)/20)),
+ 'Rock field':(x,z)=>hills(x,z)+rocks(x,z),
+ 'Open ground':(x,z)=>hills(x,z)};
+function hills(x,z){return 2.5*Math.sin(x*0.07)*Math.cos(z*0.05)+1.5*Math.sin(z*0.09+1)+z*0.03}
+function rise(x,z){return 5*Math.exp(-(((z-50)/8)**2))}
+function hole(x,z,cx,cz,r,d){const q=Math.hypot(x-cx,z-cz);return q<r?d*(1-(q/r)**4):0}
+function rocks(x,z){let h=0;for(const[a,b]of[[-6,30],[3,38],[10,52],[-3,60],[5,72],[-12,48],[14,36]]){const q=Math.hypot(x-a,z-b);if(q<2.4)h+=2.2}return h}
+let H=SCEN['Drop over the rise'],cur='Drop over the rise';
+const pick=document.getElementById('pick');for(const n in SCEN){const b=document.createElement('button');b.textContent=n;b.onclick=()=>{H=SCEN[n];cur=n;[...pick.children].forEach(x=>x.classList.toggle('on',x===b));draw()};pick.appendChild(b);if(n===cur)b.classList.add('on')}
+const X0=-NX/2*CELL;
+function hAt(i,j){return H(X0+i*CELL,j*CELL)}
+// ---- route finding: grid search from the vehicle (bottom middle) to any cell on the far edge ----
+function plan(){const hs=[];for(let j=0;j<NZ;j++){hs[j]=[];for(let i=0;i<NX;i++)hs[j][i]=hAt(i,j)}
+ const deg=(dh,d)=>Math.atan(Math.abs(dh)/d)*180/Math.PI;
+ const cost=new Float64Array(NX*NZ).fill(Infinity),from=new Int32Array(NX*NZ).fill(-1),hard=new Uint8Array(NX*NZ),rej=[];
+ const start=(NX>>1);cost[start]=0;const open=[[0,start,0]];
+ const pushQ=(c,k)=>{open.push([c,k]);open.sort((a,b)=>a[0]-b[0])};
+ while(open.length){const[c,k]=open.shift();if(c>cost[k])continue;const i=k%NX,j=(k/NX)|0;if(j===NZ-1)return{k,cost,from,hard,rej,hs};
+  for(const[di,dj]of[[-1,1],[0,1],[1,1],[-1,0],[1,0]]){const ni=i+di,nj=j+dj;if(ni<1||ni>=NX-1||nj>=NZ)continue;const nk=nj*NX+ni,d=Math.hypot(di,dj)*CELL;
+   const slope=deg(hs[nj][ni]-hs[j][i],d),drop=hs[j][i]-hs[nj][ni];
+   const side=deg(hs[nj][ni-1]-hs[nj][ni+1],2*CELL);   // tilt across the direction of travel (approx)
+   if(slope>CLIMB||side>TILT||drop>1.5){rej.push(nk);continue}
+   const harder=slope>CLIMB*SOFT||side>TILT*SOFT;
+   const nc=c+d*(1+(slope/CLIMB)**2*3+(side/TILT)**2*3)+(di?0.6:0);
+   if(nc<cost[nk]){cost[nk]=nc;from[nk]=k;hard[nk]=harder?1:0;pushQ(nc,nk)}}}
+ return{k:-1,rej,hs}}
+// ---- drawing ----
+function proj(x,y,z){const ch=+document.getElementById('cam').value,cz=-14,f=cv.width*0.75;const dz=z-cz,dy=y-ch;
+ const pit=Math.atan2(ch,34),yy=dy*Math.cos(pit)+dz*Math.sin(pit),zz=-dy*Math.sin(pit)+dz*Math.cos(pit);if(zz<1)return null;
+ return[cv.width/2+x*f/zz,cv.height*0.42-yy*f/zz,zz]}
+function draw(){const sky=g.createLinearGradient(0,0,0,cv.height);sky.addColorStop(0,'#8fb3cf');sky.addColorStop(0.3,'#cdb38c');sky.addColorStop(1,'#a8875c');g.fillStyle=sky;g.fillRect(0,0,cv.width,cv.height);
+ const P=plan();
+ for(let j=NZ-2;j>=0;j--)for(let i=0;i<NX-1;i++){const x=X0+i*CELL,z=j*CELL,a=[x,P.hs[j][i],z],b=[x+CELL,P.hs[j][i+1],z],c=[x+CELL,P.hs[j+1][i+1],z+CELL],d=[x,P.hs[j+1][i],z+CELL];
+  const pts=[a,b,c,d].map(p=>proj(...p));if(pts.some(p=>!p))continue;
+  const nx=P.hs[j][i]-P.hs[j][i+1],nz=P.hs[j][i]-P.hs[j+1][i],l=Math.hypot(nx,CELL,nz),sh=Math.max(0.25,(CELL*0.8+nx*0.4+nz*0.5)/l);
+  const deep=P.hs[j][i]<hills(x,z)-1.5;
+  g.fillStyle=deep?`rgb(${40*sh|0},${30*sh|0},${22*sh|0})`:`rgb(${214*sh|0},${178*sh|0},${128*sh|0})`;
+  g.beginPath();g.moveTo(pts[0][0],pts[0][1]);for(const p of pts.slice(1))g.lineTo(p[0],p[1]);g.closePath();g.fill();g.strokeStyle=g.fillStyle;g.stroke()}
+ if(document.getElementById('dbg').checked)for(const k of P.rej){const i=k%NX,j=(k/NX)|0,p=proj(X0+i*CELL+1,P.hs[j][i]+0.2,j*CELL+1);if(p){g.fillStyle='rgba(255,60,60,.5)';g.fillRect(p[0]-2,p[1]-2,4,4)}}
+ // vehicle
+ const v=proj(0,hAt(NX>>1,0)+1,1);if(v){g.fillStyle='#f4f4f4';g.strokeStyle='#141414';g.lineWidth=2;g.beginPath();g.rect(v[0]-22,v[1]-14,44,22);g.fill();g.stroke()}
+ if(P.k<0){return}
+ const path=[];for(let k=P.k;k>=0;k=P.from[k])path.unshift(k);
+ // smooth the grid path a little
+ let pts=path.map(k=>{const i=k%NX,j=(k/NX)|0;return[X0+i*CELL+1,P.hs[j][i]+0.25,j*CELL+1,P.hard[k]]});
+ for(let it=0;it<3;it++)pts=pts.map((p,n)=>n===0||n===pts.length-1?p:[(pts[n-1][0]+p[0]*2+pts[n+1][0])/4,p[1],(pts[n-1][2]+p[2]*2+pts[n+1][2])/4,p[3]]);
+ pts=pts.map(p=>{const i=Math.round((p[0]-X0-1)/CELL),j=Math.round((p[2]-1)/CELL);return[p[0],(P.hs[j]?.[i]??p[1])+0.25,p[2],p[3]]});
+ g.lineCap='round';g.lineJoin='round';
+ for(const[w,a,blur]of[[12,0.25,18],[5,0.9,8],[2,1,0]]){for(let n=1;n<pts.length;n++){const p=proj(pts[n-1][0],pts[n-1][1],pts[n-1][2]),q=proj(pts[n][0],pts[n][1],pts[n][2]);if(!p||!q)continue;
+  const col=pts[n][3]?`rgba(255,190,40,${a})`:`rgba(90,210,110,${a})`;g.strokeStyle=n===0?col:col;g.lineWidth=w*Math.min(1.6,30/p[2]);g.shadowColor=pts[n][3]?'#ffbe28':'#5ad26e';g.shadowBlur=blur;g.beginPath();g.moveTo(p[0],p[1]);g.lineTo(q[0],q[1]);g.stroke()}}
+ g.shadowBlur=0}
+for(const id of['cam','dbg'])document.getElementById(id).oninput=draw;draw();
+</script></body></html>

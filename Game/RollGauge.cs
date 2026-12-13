@@ -1,0 +1,650 @@
+﻿using System.Collections.Concurrent;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Shapes;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using Keen.VRage.Core.Input;
+using Keen.VRage.Input;
+using SE2Core;
+
+namespace SE2Drivetrain.Game;
+
+/// <summary>
+/// This vehicle's tipping angles (degrees of tilt), each way, from the live centre of mass. Shape = the
+/// fixed build shape: atan(track / (2 x centre-of-mass height)), the static stability factor as an angle;
+/// it ignores where the load leans, so it only moves when the ride height really changes.
+/// </summary>
+internal sealed record VehicleLimits(float Left, float Right, float NoseUp, float NoseDown, float Shape);
+
+/// <summary>
+/// Roll state of one vehicle, published by the server step (immutable snapshot). Threats are shares
+/// of the vehicle's own limit (1 = tips): tilt towards that side, or that side's wheels lifting.
+/// Roll + = leaning right, pitch + = nose up; NaN = no gravity.
+/// </summary>
+internal sealed record RollGauge(float Roll, float Pitch, float LeftThreat, float RightThreat, float PitchThreat,
+    VehicleLimits? Limits, int Wheels, float LeftStiff, float RightStiff, float OwnStiff, long AtMs,
+    // Pitch control: PREDICTED shares of the nose-up / nose-down tip limits (angle + speed-change lean + pitch
+    // rate x lead time), and those two added parts in degrees. NaN = no gravity or no limits.
+    float NoseUpRisk = float.NaN, float NoseDownRisk = float.NaN, float PitchRateDeg = 0f, float AccelDeg = 0f,
+    // Live chart: body lean (degrees), sideways force (g) and the outside wheels' stiffness boost (x own value).
+    float LeanDeg = 0f, float LateralG = 0f, float OutsideBoost = 1f);
+
+
+/// <summary>
+/// On-screen ANTI-ROLL dial (Numpad8; design session 2026-12-06): one round dial, roll on the top arc
+/// with a rear-view icon, pitch on the bottom arc with a side-view icon, green / amber / red zones from
+/// the vehicle's own limits. A warning word above it appears only from CAUTION (70 % of the limit) - the
+/// driver watches the road, not gauges. Key reminders on the right edge; the vehicle's own limits on a
+/// spec card (Numpad7). Shown only while seated; ~10 updates a second on the UI thread. Scales with the
+/// screen height.
+/// </summary>
+internal static partial class WheelControl
+{
+    private static readonly ConcurrentDictionary<string, RollGauge> _gauges = new();
+    private static readonly DigitalInput GaugeKey = PluginKeys.Get("rollGauge", "Keyboard::Numpad8");
+    private static readonly DigitalInput HelpKey = PluginKeys.Get("pathHelp", "Keyboard::Numpad3");
+    private static bool _gaugeWasDown, _specWasDown, _helpWasDown, _sherpaWasDown;
+    private static readonly DigitalInput SherpaKey = PluginKeys.Get("sherpaToggle", "Keyboard::Numpad7");
+    /// <summary>User 2026-12-08: Numpad9 turns all Sherpa assists off / on (to compare with the stock vehicle).</summary>
+    internal static volatile bool SherpaOff;
+    private static volatile bool _gaugeOn, _specOn, _helpOn;
+
+    /// <summary>Warning thresholds, as a share of the vehicle's own tipping limit.</summary>
+    private const float CautionAt = 0.7f, DangerAt = 0.9f;
+
+    private static Border? _gaugePanel;
+    private static Viewbox? _gaugeScale;
+    private static StackPanel? _gaugeContent;
+    private static RollDial? _dial;
+    private static TextBlock? _warnWord, _statusLine, _rollValue, _pitchValue, _awdLamp;
+    private static Border? _awdPlate;
+    private static IBrush? _lampOffBrush;
+    private static Border? _warnPlate, _statusPlate;
+    private static IBrush? _safeBrush, _cautionBrush, _tippingBrush;
+    private static DispatcherTimer? _gaugeTimer;
+    // Key reminder column and spec card (right edge).
+    private static StackPanel? _keyList, _specList;
+    private static Border? _keysPanel, _specPanel;
+    private static Border? _offPanel;     // Sherpa OFF: the one line left on screen (user 2026-12-12)
+    private static StackPanel? _offStack;
+    private static string _offShown = "";
+    private static IBrush? _keyText, _keyDim;
+    private static string _keyListShown = "", _specShown = "";
+
+    /// <summary>UI thread: the key reminders for the seated vehicle (rebuilt only when they change).</summary>
+    private static void UpdateKeyList(Vehicle v)
+    {
+        if (_keyList == null)
+            return;
+        // Grouped like the numpad ROWS (user 2026-12-07: "rows is quite logical"), top to bottom:
+        // 7-8-9 DISPLAY, 4-5-6 DRIVING (4 = ride, planned), 1-2-3 PATHFINDER. Key = null marks a heading.
+        // Sherpa and Pathfinder are two independent systems (user 2026-12-12): both states on top, then only the
+        // keys of the system(s) that are ON.
+        var rows = new List<(string? Key, string What)>();
+        bool sherpa = v.SetUp && !SherpaOff;
+        // Unpowered (any vehicle, user 2026-12-12): only the two state rows, both OFF - nothing works without power.
+        // Power back on shows the vehicle as it was left. A new vehicle reads OFF until Numpad7 sets it up.
+        bool unpowered = _tagWasOn == false;
+        rows.Add((PluginKeys.Label("sherpaToggle", "Keyboard::Numpad7"),
+            unpowered ? "Sherpa: OFF (no power)"
+            : !v.SetUp ? "Sherpa: OFF - press to set up" : sherpa ? "Sherpa: ON" : "Sherpa: OFF"));
+        rows.Add((PluginKeys.Label("pathfinder", "Keyboard::Numpad1"),
+            unpowered ? "Pathfinder: OFF (no power)" : _pathOn ? "Pathfinder: ON" : "Pathfinder: OFF"));
+        if (unpowered)
+            goto Show;
+        rows.Add((null, "DISPLAY"));
+        rows.Add((PluginKeys.Label("rollGauge", "Keyboard::Numpad8"), "Key Panel: hide"));
+        if (sherpa)
+        {
+            rows.Add((PluginKeys.Label("infoPanel", "Keyboard::Numpad9"), _chartOn ? "Specs + metrics: ON" : "Specs + metrics: OFF"));
+            rows.Add((null, "SHERPA"));
+            if (v.ModesOn)
+                rows.Add((PluginKeys.Label("cycleSteering", "Keyboard::Numpad5"), $"Steering: {ModeOf(v)}"));
+            if (v.ModesOn && Hooks.AutoAwd.On)
+                rows.Add((PluginKeys.Label("awd", "Keyboard::Numpad6"), AwdLocked(v.Name) ? "AWD: Locked" : "AWD: Auto"));
+            if (WheelRules.Settings.SpaceBrake)
+                rows.Add(("Space", v.ModesOn && ModeOf(v) == SteerMode.Skid ? "Skid: no brake (rolling brake)" : "Soft brake (hold)"));
+        }
+        else if (v.SetUp && WheelRules.Settings.SpaceBrake)
+        {
+            rows.Add((null, "DRIVING"));
+            rows.Add(("Space", "Brake (hold)"));
+        }
+        if (_pathOn)
+        {
+            rows.Add((null, "PATHFINDER"));
+            rows.Add((PluginKeys.Label("routeContinue", "Keyboard::Numpad2"), "Continue to next stop"));
+            rows.Add((PluginKeys.Label("routeSkip", "Keyboard::Numpad0"), "Skip stop / cancel leaving"));
+            rows.Add((PluginKeys.Label("pathHelp", "Keyboard::Numpad3"), _helpOn ? "Route info: ON" : "Route info: OFF"));
+        }
+    Show:
+        string shown = string.Join("|", rows.Select(r => r.Key + r.What));
+        if (shown == _keyListShown)
+            return;
+        _keyListShown = shown;
+        _keyList.Children.Clear();
+        bool first = true;
+        foreach (var (key, what) in rows)
+        {
+            if (key == null)
+            {
+                _keyList.Children.Add(new TextBlock { Text = what, Foreground = _keyDim, FontSize = 9, Margin = new Thickness(0, first ? 0 : 4, 0, 0) });
+                first = false;
+                continue;
+            }
+            _keyList.Children.Add(KeyRow(key, what));
+        }
+    }
+
+    /// <summary>One key-cap row: the key in a rounded box, then what it does (Key Panel and the OFF lines).</summary>
+    private static Control KeyRow(string key, string what)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        row.Children.Add(new Border
+        {
+            Child = new TextBlock { Text = key, Foreground = _keyText, FontSize = 10, FontWeight = FontWeight.Bold },
+            BorderBrush = _keyDim, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3),
+            Padding = new Thickness(4, 0), MinWidth = 22,
+        });
+        row.Children.Add(new TextBlock { Text = what, Foreground = _keyText, FontSize = 10, VerticalAlignment = VerticalAlignment.Center });
+        return row;
+    }
+
+    /// <summary>UI thread: the vehicle spec card - this vehicle's own limits, for reference.</summary>
+    private static void UpdateSpecCard(Vehicle v, RollGauge? g)
+    {
+        if (_specList == null)
+            return;
+        var rows = new List<(string Label, string Value)>();
+        VehicleLimits? l = g?.Limits;
+        if (l == null)
+            rows.Add(("", v.SetUp ? "Reading vehicle..." : "Vehicle not set up"));
+        else
+        {
+            // Only what Sherpa changes (user 2026-12-08: "no comparison of on/off, what is the point of half the panel").
+            // Tipping over sideways is the vehicle's own and the same either way: one line.
+            // (user 2026-12-08) Rollover left/right and front/back, stock vs Sherpa; no turning / route / stopping rows.
+        }
+        // 2026-12-09 (user): the specs panel = this vehicle's own facts only. Everything stock-vs-Sherpa
+        // (stiffness in a turn, measured ON vs OFF) lives in the metrics panel (Numpad 4, LiveChart.cs).
+        if (g != null && g.OwnStiff > 0.001f)
+            rows.Add(("Suspension stiffness (own)", $"{g.OwnStiff:0.00} of 1"));
+        if (l != null)
+        {
+            rows.Add(("Tip limits", $"{l.Left:0}° / {l.Right:0}° sideways, {l.NoseUp:0}° nose up, {l.NoseDown:0}° nose down"));
+            rows.Add(("Warning and assist angles", $"CAUTION {l.Left * CautionAt:0}° side, {l.NoseUp * CautionAt:0}° up, {l.NoseDown * CautionAt:0}° down; motors cut {l.NoseUp * CutAt:0}°, brakes ease {l.NoseDown * BrakeEaseFrom:0}°"));
+        }
+        if (_baseClimbDeg.TryGetValue(v.Name, out float climbDeg))
+            rows.Add(("Pathfinder plans climbs up to", $"{climbDeg:0}° (planned from the stock vehicle)"));
+        bool sherpaNow = v.ModesOn;
+        string shown = v.Name + (v.ModesOn ? "|on|" : "|off|") + string.Join("|", rows.Select(r => r.Label + r.Value)) + "|" + CompareKey();
+        if (shown == _specShown)
+            return;
+        _specShown = shown;
+        _specList.Children.Clear();
+        _specList.Children.Add(new TextBlock { Text = "VEHICLE SPECS", Foreground = _keyDim, FontSize = 9 });
+        _specList.Children.Add(new TextBlock { Text = v.Name, Foreground = _keyText, FontSize = 11, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 0, 0, 2) });
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,10,Auto,14,Auto") };
+        int r = 0;
+        foreach (var (label, value) in rows)
+        {
+            grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
+            var lt = new TextBlock { Text = label, Foreground = _keyDim, FontSize = 10 };
+            Grid.SetRow(lt, r); Grid.SetColumn(lt, 0);
+            grid.Children.Add(lt);
+            string[] parts = value.Split('\t');
+            if (parts.Length == 2)
+            {
+                bool head = label.Length == 0;
+                var st = new TextBlock { Text = parts[0], Foreground = sherpaNow ? _keyDim : _keyText, FontSize = 10, FontWeight = head ? FontWeight.Bold : FontWeight.Normal };
+                var sh = new TextBlock { Text = parts[1], Foreground = sherpaNow ? _keyText : _keyDim, FontSize = 10, FontWeight = head ? FontWeight.Bold : FontWeight.Normal };
+                Grid.SetRow(st, r); Grid.SetColumn(st, 2);
+                Grid.SetRow(sh, r); Grid.SetColumn(sh, 4);
+                grid.Children.Add(st);
+                grid.Children.Add(sh);
+            }
+            else
+            {
+                var vt = new TextBlock { Text = value, Foreground = _keyText, FontSize = 10 };
+                Grid.SetRow(vt, r); Grid.SetColumn(vt, 2); Grid.SetColumnSpan(vt, 3);
+                grid.Children.Add(vt);
+            }
+            r++;
+        }
+        _specList.Children.Add(grid);
+        if (l != null)
+            _specList.Children.Add(new TextBlock
+            {
+                Text = "Standing on a slope. Fast cornering and bumps tip it sooner.",
+                Foreground = _keyDim, FontSize = 9, Margin = new Thickness(0, 3, 0, 0),
+            });
+    }
+
+    /// <summary>Called from the input handler every frame.</summary>
+    private static void GaugeKeyCheck(InputDeviceManager dm)
+    {
+        SpectatorCheck();
+        UpdateHdBanner();
+        // Auto setup tagged the server copy of the cockpit; the client copy does not get that name
+        // (2026-12-09 test: Pathfinder still saw "stock"), so tag it here too, on the client thread.
+        string? pend = _clientTagPending;
+        if (pend != null)
+        {
+            _clientTagPending = null;
+            // 12-12: the client copy's name is a synced property and can't be set here ("client tag failed",
+            // every setup since 12-10, never once succeeded) - the server's rename syncs down by itself and
+            // setup passed every time. So only re-read the vehicle.
+            if (_seatedVehicle is { } sv)
+                sv.Loaded = false;
+        }
+        bool spNow = dm.Keyboard?.GetDigitalState(SpaceKey) ?? false;   // soft brake reads the real key (SoftBrake.cs)
+        if (spNow && !_spaceKeyDown)
+            Interlocked.Exchange(ref _spacePressedMs, Environment.TickCount64);
+        _spaceKeyDown = spNow;
+        Interlocked.Exchange(ref _spaceKeyAtMs, Environment.TickCount64);
+        bool down = dm.Keyboard?.GetDigitalState(GaugeKey) ?? false;
+        if (down && !_gaugeWasDown)
+        {
+            _gaugeOn = !_gaugeOn;
+            Log.Write($"Anti-roll gauge {(_gaugeOn ? "on" : "off")}.");
+            Dispatcher.UIThread.Post(ApplyGaugeVisibility);
+        }
+        _gaugeWasDown = down;
+        ChartKeyCheck(dm);
+        bool sh = dm.Keyboard?.GetDigitalState(SherpaKey) ?? false;
+        if (sh && !_sherpaWasDown && _seatedVehicle is { } fresh && _seatBlock?.Grid is Keen.Game2.Simulation.WorldObjects.CubeGrids.CubeGridComponent seatGrid)
+        {   // 16:21 run: [SPS] removed from the old driver seat, Num7 still said "driver seat is ... [SPS]" - the seated
+            // vehicle's block names were read only when sitting down. Re-read them now so a renamed seat counts at once.
+            fresh.Loaded = false;
+            _seatedVehicle = VehicleOf(seatGrid);
+        }
+        if (sh && !_sherpaWasDown && _seatedVehicle is { SetUp: false })
+        {   // Sherpa On in a stock vehicle sets it up (user 2026-12-09); the server thread tags the cockpit.
+            SherpaOff = false;
+            _tagRequested = true;
+            Log.Write($"Sherpa ON pressed in stock '{_seatedVehicle.Name}' - setting it up.");
+        }
+        else if (sh && !_sherpaWasDown && _seatedVehicle != null && !InDriverSeat(_seatedVehicle))
+        {   // One driver seat per vehicle (user 2026-12-09): a passenger seat can't take it while another is set.
+            Log.Write($"Sherpa key in a passenger seat of '{_seatedVehicle.Name}': driver seat is '{_seatedVehicle.DriverSeat}'.");
+            Toast($"Driver seat is '{_seatedVehicle.DriverSeat}' - remove its {WheelRules.Settings.ModesTag.Trim()} tag to move it", 5);
+        }
+        else if (sh && !_sherpaWasDown && _seatedVehicle != null)
+        {
+            SherpaOff = !SherpaOff;
+            foreach (var vh in _vehicles.Values)
+                vh.Loaded = false;   // re-read now
+            Log.Write($"Sherpa {(SherpaOff ? "OFF (stock vehicle)" : "ON")}.");
+            Toast(SherpaOff ? "SHERPA OFF" : "SHERPA ON");
+            Dispatcher.UIThread.Post(ApplyGaugeVisibility);
+        }
+        _sherpaWasDown = sh;
+        bool help = dm.Keyboard?.GetDigitalState(HelpKey) ?? false;
+        if (help && !_helpWasDown && _seatedVehicle != null)
+        {
+            _helpOn = !_helpOn;
+            Log.Write($"Pathfinder help {(_helpOn ? "on" : "off")}.");
+            Dispatcher.UIThread.Post(ApplyGaugeVisibility);
+        }
+        _helpWasDown = help;
+    }
+
+    /// <summary>User 2026-12-08: the gauge and keys panel open by themselves when you sit in an [SPS] vehicle (Numpad8 still toggles).</summary>
+    private static void AutoOpenGauge()
+    {
+        if (_gaugeOn)
+            return;
+        _gaugeOn = true;
+        Log.Write("Anti-roll gauge on (opened on seating).");
+        Dispatcher.UIThread.Post(ApplyGaugeVisibility);
+    }
+
+    private static void ApplyGaugeVisibility()
+    {
+        try
+        {
+            if ((_gaugeOn || _specOn || _helpOn || _chartOn) && _gaugePanel == null && !BuildGauge())
+            {
+                _gaugeOn = _specOn = _helpOn = _chartOn = false;   // screen not ready: the next press tries again
+                Log.Write("Anti-roll gauge: game screen not ready, press the key again.");
+                return;
+            }
+            if (_gaugeOn || _specOn || _helpOn || _chartOn)
+                _gaugeTimer!.Start();
+            else
+                _gaugeTimer?.Stop();
+            UpdateGauge();
+        }
+        catch (Exception ex)
+        {
+            FirstFire("gauge", $"Anti-roll gauge failed: {ex.Message}");
+        }
+    }
+
+
+    private static bool BuildGauge()
+    {
+        var top = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
+        var layer = top == null ? null : OverlayLayer.GetOverlayLayer(top);
+        if (layer == null)
+            return false;
+        var text = new SolidColorBrush(Color.FromRgb(235, 235, 235));
+        var dim = new SolidColorBrush(Color.FromRgb(170, 170, 170));
+        _safeBrush = new SolidColorBrush(Color.FromRgb(90, 210, 110));
+        _cautionBrush = new SolidColorBrush(Color.FromRgb(255, 190, 40));
+        _tippingBrush = new SolidColorBrush(Color.FromRgb(255, 80, 70));
+        // Readable on any ground (user 2026-12-06: white text vanishes on snow): every text group sits on
+        // a tight dark plate, the same shade as the dial disc - like the game's own SPD / ALT boxes.
+        var plate = new SolidColorBrush(Color.FromArgb(184, 10, 10, 10));
+        Border Plate(Control inner) => new()
+        {
+            Child = inner, Background = plate, CornerRadius = new CornerRadius(3), Padding = new Thickness(5, 1),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        };
+        // A fixed-height row so the Viewbox scale never jumps when a plate appears or hides.
+        Panel Row(double height, Control child, VerticalAlignment align = VerticalAlignment.Center)
+        {
+            child.VerticalAlignment = align;
+            var p = new Panel { Height = height };
+            p.Children.Add(child);
+            return p;
+        }
+        // One dial (design\dial2.html): title, a warning word that only appears in trouble, the dial,
+        // ROLL / PITCH numbers, a status line.
+        _dial = new RollDial();
+        var content = new StackPanel { Width = RollDial.Size };
+        content.Children.Add(Row(16, Plate(new TextBlock { Text = "ANTI-ROLL", Foreground = dim, FontSize = 10 })));
+        _warnWord = new TextBlock { FontSize = 17, FontWeight = FontWeight.Bold };
+        content.Children.Add(Row(27, _warnPlate = Plate(_warnWord)));
+        content.Children.Add(_dial.Root);
+        var numbers = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*"), Height = 24, Margin = new Thickness(0, 2, 0, 0) };
+        TextBlock Number(string label, int col, out TextBlock value)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
+            row.Children.Add(new TextBlock { Text = label, Foreground = dim, FontSize = 11, VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(value = new TextBlock { Foreground = text, FontSize = 15, FontWeight = FontWeight.Bold, VerticalAlignment = VerticalAlignment.Center });
+            Border b = Plate(row);
+            Grid.SetColumn(b, col);
+            numbers.Children.Add(b);
+            return value;
+        }
+        Number("ROLL", 0, out _rollValue);
+        Number("PITCH", 1, out _pitchValue);
+        content.Children.Add(numbers);
+        // AWD lamp (user 2026-12-07: "an on screen hud for awd on/off"): dim AWD AUTO = rear drive, green AWD =
+        // front wheels engaged, green AWD LOCK = locked. [SPS] vehicles only. Fixed row: no scale jump.
+        _awdLamp = new TextBlock { FontSize = 12, FontWeight = FontWeight.Bold };
+        content.Children.Add(Row(22, _awdPlate = Plate(_awdLamp)));
+        _awdPlate.Margin = new Thickness(0, 3, 0, 0);
+        _lampOffBrush = new SolidColorBrush(Color.FromRgb(120, 120, 120));
+        _statusLine = new TextBlock { FontSize = 12, FontWeight = FontWeight.Bold, Foreground = _cautionBrush, MaxWidth = 200, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
+        content.Children.Add(Row(38, _statusPlate = Plate(_statusLine), VerticalAlignment.Top));
+        _statusPlate.Margin = new Thickness(0, 3, 0, 0);
+        _warnPlate.IsVisible = _statusPlate.IsVisible = false;   // shown only with text
+        _gaugeContent = content;
+        _gaugeScale = new Viewbox { Child = content, Stretch = Stretch.Uniform };
+        _gaugePanel = new Border
+        {
+            Child = _gaugeScale,
+            Background = Brushes.Transparent,
+            Opacity = 0.92,
+            IsHitTestVisible = false,
+            IsVisible = false,
+        };
+        // Key reminders and spec card: right edge, on the same tight dark plate.
+        Border Plain(StackPanel inner) => new()
+        {
+            Child = inner,
+            Background = plate,
+            CornerRadius = new CornerRadius(4),
+            Padding = new Thickness(7, 5),
+            Opacity = 0.92,
+            IsHitTestVisible = false,
+            IsVisible = false,
+        };
+        _keysPanel = Plain(_keyList = new StackPanel { Spacing = 3 });
+        _specList = new StackPanel { Spacing = 1 };   // shown inside the info panel (Numpad9, LiveChart.cs) with the metrics
+        _helpPanel = Plain(BuildHelp(text, dim));
+        _chartPanel = BuildChart(text, dim, plate);
+        _offPanel = Plain(_offStack = new StackPanel { Spacing = 3 });
+        layer.Children.Add(_offPanel);
+        _keyText = text;
+        _keyDim = dim;
+        layer.Children.Add(_chartPanel);
+        layer.Children.Add(_gaugePanel);
+        layer.Children.Add(_keysPanel);
+        layer.Children.Add(_helpPanel);
+        _gaugeTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        _gaugeTimer.Tick += (_, _) => UpdateGauge();
+        return true;
+    }
+
+    /// <summary>UI thread: show the seated vehicle's latest snapshot, or hide if there is none.</summary>
+    private static void UpdateGauge()
+    {
+        try
+        {
+            if (_gaugePanel == null)
+                return;
+            Vehicle? seated = _seatedVehicle;
+            string? name = seated?.Name;
+            // Hidden while the map / control panel is open (3rd Pathfinder test: the dial sat on the map).
+            // Sherpa and Pathfinder independent (user 2026-12-12): both OFF = one line only; Sherpa OFF + Pathfinder ON =
+            // the key panel (route keys) without dial, specs or metrics.
+            bool sherpaOff = seated != null && seated.SetUp && SherpaOff;
+            bool bothOff = sherpaOff && !_pathOn;
+            if (seated == null || name == null || TerminalOpen() || bothOff)
+            {
+                SetPanelsVisible(false, false, false);
+                if (_chartPanel != null)
+                    _chartPanel.IsVisible = false;
+                ShowOffLine(bothOff && !TerminalOpen());
+                return;
+            }
+            ShowOffLine(false);
+            SetPanelsVisible(_gaugeOn && !sherpaOff, false, _helpOn);
+            if (sherpaOff && _keysPanel != null)
+                _keysPanel.IsVisible = _gaugeOn;
+            RollGauge? g = _gauges.TryGetValue(name, out RollGauge? got) && Environment.TickCount64 - got.AtMs <= 1000 ? got : null;
+            if (sherpaOff)
+            {
+                if (_chartPanel != null)
+                    _chartPanel.IsVisible = false;
+            }
+            else
+                UpdateChart(g);
+            if (_chartOn && !sherpaOff)
+                UpdateSpecCard(seated, g);   // the specs half of the info panel
+            if (_gaugeOn)
+            {
+                UpdateKeyList(seated);
+                if (!sherpaOff)
+                {
+                    UpdateCluster(seated, g);
+                    UpdateAwdLamp(seated);
+                    _warnPlate!.IsVisible = !string.IsNullOrEmpty(_warnWord!.Text);
+                }
+            }
+            PositionGauge();
+        }
+        catch (Exception ex)
+        {
+            FirstFire("gauge-update", $"Anti-roll gauge update failed: {ex.Message}");
+        }
+    }
+
+
+    private static void UpdateCluster(Vehicle seated, RollGauge? g)
+    {
+        if (g == null)
+        {
+            // No readings: a stock vehicle isn't measured; a set-up one is picked up within ~1 s of
+            // sitting down (server registration), or with the first driving input.
+            ShowStatus(seated.SetUp ? "READING VEHICLE..." : $"NOT SET UP - PRESS {PluginKeys.Label("sherpaToggle", "Keyboard::Numpad7")} OR CYCLE POWER (Y)");
+            SetWarn(0f);
+            _dial!.Show(seated.Name, float.NaN, float.NaN, null, null, null, false, null);
+            _rollValue!.Text = _pitchValue!.Text = "-";
+            return;
+        }
+        bool hasTilt = !float.IsNaN(g.Roll) && !float.IsNaN(g.Pitch);
+        ShowStatus(hasTilt ? null : "NO GRAVITY");
+        bool rolledOver = hasTilt && Math.Abs(g.Roll) > 90f;
+        float rollThreat = Math.Max(g.LeftThreat, g.RightThreat);
+        if (rolledOver)
+        {
+            _warnWord!.Text = "CRASH DETECTED";
+            _warnWord.Foreground = _tippingBrush;
+        }
+        else
+            SetWarn(Math.Max(rollThreat, g.PitchThreat));
+        _dial!.Show(seated.Name, g.Roll, g.Pitch, g.Limits,
+            rolledOver ? _tippingBrush : ThreatBrush(rollThreat),
+            rolledOver ? _tippingBrush : ThreatBrush(g.PitchThreat),
+            rolledOver, _tippingBrush);
+        _rollValue!.Text = hasTilt ? $"{Math.Abs(g.Roll):0}°{(g.Roll > 0.5f ? " R" : g.Roll < -0.5f ? " L" : "")}" : "-";
+        _pitchValue!.Text = hasTilt ? $"{Math.Abs(g.Pitch):0}°{(g.Pitch > 0.5f ? " UP" : g.Pitch < -0.5f ? " DN" : "")}" : "-";
+    }
+
+    private static void UpdateAwdLamp(Vehicle seated)
+    {
+        bool can = seated.ModesOn && Hooks.AutoAwd.On;
+        _awdPlate!.IsVisible = can;
+        if (!can)
+            return;
+        var (text, lit) = AwdLamp(seated);
+        _awdLamp!.Text = text;
+        _awdLamp.Foreground = lit ? _safeBrush : _lampOffBrush;
+    }
+
+    private static void ShowStatus(string? text)
+    {
+        _statusLine!.Text = text ?? "";
+        _statusPlate!.IsVisible = text != null;
+    }
+
+    /// <summary>Hidden below CAUTION; CAUTION shades from amber to red; DANGER in red.</summary>
+    private static void SetWarn(float threat)
+    {
+        if (threat < CautionAt)
+        {
+            _warnWord!.Text = "";
+            return;
+        }
+        _warnWord!.Text = threat >= DangerAt ? "DANGER" : "CAUTION";
+        _warnWord.Foreground = ThreatBrush(threat);
+    }
+
+
+    /// <summary>Green while safe; from CAUTION a blend from amber to red; red from DANGER.</summary>
+    private static IBrush? ThreatBrush(float threat)
+    {
+        if (threat < CautionAt)
+            return _safeBrush;
+        if (threat >= DangerAt)
+            return _tippingBrush;
+        float t = (threat - CautionAt) / (DangerAt - CautionAt);
+        static byte Mix(byte a, byte b, float t) => (byte)(a + (b - a) * t);
+        return new SolidColorBrush(Color.FromRgb(Mix(255, 255, t), Mix(190, 80, t), Mix(40, 70, t)));
+    }
+
+    /// <summary>Centre, low: just above the game's toolbar (GaugeBottomMargin px from the bottom at 1080 p).</summary>
+    private const double GaugeBottomMargin = 170;
+
+    private const double KeysRightMargin = 40;
+
+    /// <summary>Bottom of the key list as a share of the screen height.</summary>
+    private const double KeysBottomShare = 0.55;
+
+    /// <summary>The dial's diameter as a share of the screen height (user: one dial can be bigger).</summary>
+    private const double DialShareOfScreen = 0.13;
+
+    private static double _contentHeight;
+
+    private static void PositionGauge()
+    {
+        if (_gaugePanel?.Parent is not Visual parent || _gaugeScale == null || _gaugeContent == null)
+            return;
+        Size screen = parent.Bounds.Size;
+        PositionHelp(screen);
+        if (screen.Width <= 0 || screen.Height <= 0)
+            return;
+        if (_contentHeight <= 0)
+        {
+            _gaugeContent.Measure(Size.Infinity);
+            _contentHeight = _gaugeContent.DesiredSize.Height;
+        }
+        double k = Math.Clamp(screen.Height * DialShareOfScreen / RollDial.Size, 0.4, 3);
+        _gaugeScale.Width = RollDial.Size * k;
+        _gaugeScale.Height = _contentHeight * k;
+        double margin = GaugeBottomMargin * screen.Height / 1080;
+        _gaugePanel.Measure(Size.Infinity);
+        Size size = _gaugePanel.DesiredSize;
+        Canvas.SetLeft(_gaugePanel, Math.Max(0, (screen.Width - size.Width) / 2));
+        Canvas.SetTop(_gaugePanel, Math.Max(0, screen.Height - size.Height - margin));
+        // Right edge: keys at the bottom (lined up with the cluster), spec card above them.
+        // Right edge, from mid-screen upwards: the game's own buttons and power panel fill the lower
+        // right corner (key list covered them, user 2026-12-06).
+        double bottom = screen.Height * KeysBottomShare;
+        if (_keysPanel != null && _keysPanel.IsVisible)
+        {
+            _keysPanel.Measure(Size.Infinity);
+            Size k2 = _keysPanel.DesiredSize;
+            Canvas.SetLeft(_keysPanel, Math.Max(0, screen.Width - k2.Width - KeysRightMargin));
+            Canvas.SetTop(_keysPanel, Math.Max(0, bottom - k2.Height));
+            bottom -= k2.Height + 14;
+        }
+        if (_chartPanel != null && _chartPanel.IsVisible)
+        {   // left edge, upper-middle: clear of the dial (bottom centre) and the key list (right)
+            _chartPanel.Measure(Size.Infinity);
+            Canvas.SetLeft(_chartPanel, 14);
+            Canvas.SetTop(_chartPanel, screen.Height * 0.30);
+        }
+        if (_specPanel != null && _specPanel.IsVisible)
+        {
+            _specPanel.Measure(Size.Infinity);
+            Size s = _specPanel.DesiredSize;
+            Canvas.SetLeft(_specPanel, Math.Max(0, screen.Width - s.Width - KeysRightMargin));
+            Canvas.SetTop(_specPanel, Math.Max(0, bottom - s.Height));
+        }
+    }
+
+    /// <summary>Sherpa OFF (user 2026-12-12): dial, keys, specs, metrics and banners hidden; one small line, right edge.</summary>
+    private static void ShowOffLine(bool show)
+    {
+        if (_offPanel == null || _offStack == null)
+            return;
+        _offPanel.IsVisible = show;
+        if (!show || _offPanel.Parent is not Visual parent)
+            return;
+        // Stacked, with the same key caps as the Key Panel (user 12-12).
+        string sk = PluginKeys.Label("sherpaToggle", "Keyboard::Numpad7"), pk = PluginKeys.Label("pathfinder", "Keyboard::Numpad1");
+        if (_offShown != sk + pk)
+        {
+            _offShown = sk + pk;
+            _offStack.Children.Clear();
+            _offStack.Children.Add(KeyRow(sk, "Sherpa: OFF"));
+            _offStack.Children.Add(KeyRow(pk, "Pathfinder: OFF"));
+        }
+        Size screen = parent.Bounds.Size;
+        _offPanel.Measure(Size.Infinity);
+        Size s = _offPanel.DesiredSize;
+        Canvas.SetLeft(_offPanel, Math.Max(0, screen.Width - s.Width - KeysRightMargin));
+        Canvas.SetTop(_offPanel, Math.Max(0, screen.Height * KeysBottomShare - s.Height));
+    }
+
+    private static void SetPanelsVisible(bool cluster, bool spec, bool help)
+    {
+        if (_gaugePanel != null)
+            _gaugePanel.IsVisible = cluster;
+        if (_keysPanel != null)
+            _keysPanel.IsVisible = cluster;
+        if (_specPanel != null)
+            _specPanel.IsVisible = spec;
+        if (_helpPanel != null)
+            _helpPanel.IsVisible = help;
+    }
+}
