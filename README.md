@@ -23,10 +23,22 @@ Prefer starting from Steam? Add this to the game's Launch Options instead:
 
 ## What it does
 
-Vehicles you don't set up drive exactly like the stock game. A vehicle is set up as soon as one
-of its wheels has a tag, or one of its blocks has the [SPS] tag (the old `[SPS]` and `[Modes]` still work).
+Sherpa has two parts that switch on and off separately:
 
-**Per-wheel settings** (for now: tags in the wheel's name in the Control Panel; later a settings box):
+- **Sherpa** (Numpad7): driving assists - steering modes, anti-roll, automatic AWD, soft Space brake, hill descent.
+- **Pathfinder** (Numpad1): advice only - a route line to your GPS point and warnings about dangerous ground.
+  It never steers or brakes for you.
+
+**Setting up a vehicle.** Every vehicle starts stock: Sherpa and Pathfinder OFF. Sit in the driver seat and press
+Numpad7: the cockpit gets `[SPS]` added to its name and the vehicle is set up. After that it keeps how you left it.
+A vehicle without power reads OFF and drives stock.
+
+**Keeping a vehicle stock.** Don't press Numpad7 in it. To undo a setup, remove `[SPS]` from the cockpit's name in
+the Control Panel. Numpad7 in a set-up vehicle switches Sherpa ON / OFF for you (all vehicles), not for one vehicle.
+There is no tag yet that blocks setup on one vehicle - planned.
+
+**Per-wheel tags** (advanced, still supported): put a tag in a wheel's name in the Control Panel. A wheel tag also
+counts as setting the vehicle up.
 
 | Tag | Meaning |
 |---|---|
@@ -39,119 +51,83 @@ of its wheels has a tag, or one of its blocks has the [SPS] tag (the old `[SPS]`
 
 No tag = what the stock game does for that wheel. Example: `Wheel RL [Steer:Inv] [Drive:Off]`.
 
-**Steering modes**: put `[SPS]` in the cockpit's name. Numpad5 then cycles that vehicle's
-modes: Front -> Rear -> All-wheel -> Crab -> Skid. Every vehicle starts in Front. Skid = tank
-steering: wheels stay straight, steering slows (or reverses) one side and speeds up the other;
-standing still it spins in place. During a skid turn the motors run up to full rated torque
-(the game's traction control would cut it), with a soft start, a turn-rate cap that shrinks at
-speed. settings.json: `SkidStrength` (negative if it turns the wrong way), `SkidPower` 0..1, `SkidAcceleration` (driving straight, percent of stock: 100 = stock, 175 = default); driving straight each side also runs like a track (all wheels of a side at one speed); stalled on a hill the motors ramp to full rated torque; optional traction control `SkidTractionControl` (off by default - it made hills impossible on sand; `SkidSlipSpeed` 1 m/s, `SkidSlipRatio` 0.15),
-`SkidRampSeconds` (1), `SkidMaxTurnRate` deg/s (30), `SkidFadeSpeed` m/s (15, speed at which the max turn rate is down to a third). Each mode works on any
-number of axles: every wheel points at one turning point (Front: a second front row steers less,
-like a big truck; All-wheel: by distance from the centre, rear opposite). With modes on, the mode
-decides steering; only `[Steer:Off]` and `[Angle:..]` still count. Without `[SPS]`, the wheels'
-own tags decide and Numpad5 does nothing.
+**Steering modes** (Sherpa ON): Numpad5 cycles Front -> Rear -> All-wheel -> Crab -> Skid. Every vehicle starts
+in Front. Skid = tank steering: wheels stay straight, steering slows (or reverses) one side and speeds up the
+other; standing still it spins in place. Each mode works on any number of axles: every wheel points at one turning
+point. With modes on, the mode decides steering; only `[Steer:Off]` and `[Angle:..]` still count. Skid tuning in
+settings.json: `SkidStrength`, `SkidPower`, `SkidAcceleration`, `SkidTractionControl`, `SkidRampSeconds`,
+`SkidMaxTurnRate`, `SkidFadeSpeed`.
 
-**Anti-roll** (always on for set-up vehicles): while cornering, the outside wheels' suspension
-gets stiffer, measured from the actual cornering force (so it also works in Skid). Suspension
-only - no invisible forces; a badly driven vehicle can still roll. Your saved stiffness slider
-is never changed; wheels return to it as the corner ends. Not switchable by design. settings.json:
-`AntiRollStrength` 0..1 (0.6 = 60 % of the way to fully stiff), `AntiRollStartG` (0.05),
-`AntiRollFullG` (0.4), `AntiRollMinSpeed` m/s (3).
+**Anti-roll** (always on with Sherpa ON): while cornering, the outside wheels' suspension gets stiffer, measured
+from the actual cornering force (so it also works in Skid). Suspension only - no invisible forces; a badly driven
+vehicle can still roll. Your saved stiffness slider is never changed. settings.json: `AntiRollStrength`,
+`AntiRollStartG`, `AntiRollFullG`, `AntiRollMinSpeed`.
+
+**Automatic AWD** (Numpad6): drives on the rear wheels; the front wheels join by themselves when the rear slips or
+the vehicle is stuck, and drop out again 3 s later. Numpad6 switches between AUTO and LOCK (all wheels always).
+
+**Space**: with Sherpa ON, hold Space for a soft brake (with hill descent on slopes); in Skid, Space does not brake
+(the rolling brake slows you when you let go of the throttle). With Sherpa OFF, Space is the plain stock brake.
+P stays the parking brake.
 
 ## Pathfinder (how to use it)
 
-Pathfinder shows you a safe way to drive and warns about dangerous ground. It only gives advice:
-it never steers or brakes for you. It finds terrain hazards, not trees: the route is laid once
-around holes, drops, cliffs and slopes your vehicle can't take, and steering between trees and
-rocks is left to you. The line only changes for unforeseen terrain or when you leave the route.
-
-**Automatic AWD** (Numpad6): [SPS] vehicles drive on the rear wheels; the front wheels join by
-themselves when the rear slips or the vehicle is stuck, and drop out again 3 s later. Numpad6
-switches between AUTO and LOCK (all wheels always). The lamp under the dial shows AWD AUTO (rear
-drive), AWD (front engaged) or AWD LOCK.
-
-1. Sit in a vehicle set up with `[SPS]` in its cockpit name. Pathfinder is on by default
-   (Numpad1 switches it on and off).
-2. **Warnings work all the time**, with or without a destination. Holes, sinkholes, cliffs and big
-   drops get:
-   - a red line along the edge,
-   - red barriers with a tall red pole,
+1. Sit in a set-up vehicle and press Numpad1 (a new vehicle starts with Pathfinder OFF).
+2. **Hazard warnings work all the time**, with or without a destination - ahead of you and in a 200 m circle
+   around the vehicle. Holes, sinkholes, cliffs, big drops and steep banks get:
+   - a red line along the top edge,
+   - a dark red net down the walls of the nearest hazards (shows the shape),
+   - a thin red beacon line when the hazard is hidden from you (behind a crest),
    - a "CAUTION ... ahead" notice when one is straight ahead.
 
-   Steep hills your vehicle can drive, trees, rocks and buildings are NOT hazards.
-3. **To get a route:**
-   - Make a GPS point where you want to go (map: click to add one), or use one you already have.
-   - While seated, open the map, find the GPS list and click your point.
-   - A PATHFINDER question appears ("Set Pathfinder route to ...?"). Click YES.
-   - "PLANNING ROUTE", then "ROUTE SET".
-4. **Follow the line:**
-   - Green = easy ground. Orange = harder (steeper or rougher, but your vehicle can do it).
-   - Thin orange further on = the long-range plan.
-   - Cyan pole = your destination.
-   The line stays put on the ground; it does not swing around when you steer.
-5. **If you leave the line** by more than 50 m, or a hazard blocks it, you see
-   "RECALCULATING..." and a new line.
-6. **To finish:** "ARRIVED" shows within 30 m of the point. To stop early, click the same GPS point
-   on the map again and answer YES to "Stop Pathfinder route?".
+   Hills your vehicle can drive, trees, rocks and buildings are NOT hazards.
+3. **To get a route:** make or pick one of your own GPS points, open the map while seated, click the point in the
+   GPS list and answer YES. You can also add it as a later stop (up to 10).
+4. **Follow the line:** green = easy, orange = harder but drivable, dashed pale blue = the long route not yet
+   scanned, cyan pole = destination. The line stays put on the ground.
+5. **Off the line** or blocked by a hazard: "RECALCULATING..." and a new line.
+6. **Stops:** at a stop a wait banner shows; Numpad2 continues to the next stop, Numpad0 skips a stop / cancels
+   leaving. "ARRIVED" shows at the destination.
 
-Only your own GPS points can be picked (not mission or system markers). Only the ground near you
-(about 50-70 m) is surveyed in detail; further on, the plan uses the planet's original shape, so it
-can't see a hole dug or a building placed far away until you get close.
+Only your own GPS points can be picked. The ground near you is scanned in detail (rays out to 80 m in the circle);
+further out the plan uses the planet's height map, so a hole dug or a building placed far away shows only when
+you get close.
 
-### How steep a route may climb (learned per vehicle)
+### How steep a route may climb
 
-How steep a vehicle can climb depends on its grip and motor power, so Pathfinder learns it from your
-driving. You don't need to do a special test drive.
-
-- A vehicle Pathfinder hasn't seen yet is planned for climbs up to **22°**.
-- **Stuck on a hill:** hold W on an uphill while the vehicle barely moves or rolls back for about
-  2.5 seconds, and that slope (minus 3°) becomes its limit. With a route set you see
-  "RECALCULATING... Too steep, max climb N°" and the route is planned again; without one,
-  "PATHFINDER Too steep - max climb now N°".
-- **Climbing well:** drive up something steeper than the limit at a steady speed (over about 2 m/s),
-  and the limit goes up.
-- The limit never goes past 90 % of the angle where the vehicle would flip over backwards.
-- The long-range (thin orange) plan uses only three quarters of the limit, because its coarse grid
-  can hide short steep bits.
-
-Good to know:
-- **Each vehicle has its own limit, kept by its name.** Two vehicles with the same name (new builds
-  are all called "Grid") share one limit. Give each vehicle its own name. Renaming a vehicle starts it
-  over at 22°. Rebuilding one under the same name keeps the old limit until a good climb raises it.
-- **It stays on your PC.** The limits are saved in
-  `%APPDATA%\SpaceEngineers2\Drivetrain\climb.json` and kept between game sessions. Nothing is
-  shared or uploaded: another player, or a downloaded copy of your vehicle, starts at 22° again.
-  Delete the file to reset every vehicle.
-- **It doesn't know the ground type or the load.** A stall on loose sand also lowers the limit on
-  rock, and a heavy load counts the same as an empty vehicle.
-- **The first trip may cost one stall** before the limit fits the vehicle. Planned: a starting
-  guess worked out from each vehicle's motor power, weight and tyre grip, so the limit fits from the
-  first minute.
-
-**Space brake**: hold Space on a set-up vehicle to brake to a stop (wheels with `[Brake:Off]` roll free).
-P stays the parking brake.
-
-Tuning in `settings.json` next to the DLL (reloaded while the game runs): SpaceBrake, BrakeStrength,
-MiddleAxleFraction, ModesTag.
+Pathfinder works out the climb limit from the vehicle itself; if it can't, it learns it from your driving (a
+stall on a hill lowers it, a good steady climb raises it), starting at 22°. Learned limits are kept per vehicle
+name in `%APPDATA%\SpaceEngineers2\Drivetrain\climb.json` (delete it to reset). Vehicles with the same name
+(new builds are all called "Grid") share one limit - give each vehicle its own name.
 
 ## Keys
 
-- Numpad5 - next steering mode of the vehicle you are driving (only with [SPS]) - `cycleSteering`
-- Numpad6 - AWD AUTO / LOCK: rear drive with the front joining on slip or when stuck, or all wheels always; lamp under the dial - `awd`
-- Numpad8 - show/hide the ANTI-ROLL dial (bottom centre, sized to the screen: roll on the top arc with a rear-view icon, pitch on the bottom arc with a side-view icon; green / amber / red zones and the pointers use this vehicle's own tipping limits; a CAUTION / DANGER / CRASH DETECTED word appears above the dial only in trouble (70 % / 90 % of the limit); ROLL and PITCH numbers below; tall and low vehicles get different icons, chosen from the build shape (wheel spread vs centre-of-mass height) when the vehicle is first seen and again only after a power off/on with Y - so after changing a vehicle, power it off and on; key reminders on the right edge; works parked) - `rollGauge`
-- Numpad1 - Pathfinder on/off (default on). Hazards (holes, drops, cliffs) get a red rim line, red barriers with a tall pole, and a CAUTION notice when straight ahead. Pick one of your own GPS points on the map while seated in a set-up vehicle and answer YES to get a route line to it: green = easy, orange = harder, thin orange = long-range plan, cyan pole = destination. Advisory only, never steers or brakes - `pathfinder`
-- Numpad3 - show/hide the Pathfinder Info card (left edge: how warnings, routes and the line colours work) - `pathHelp`
-- Numpad7 - show/hide the vehicle spec card (right edge: the angles at which this vehicle tips sideways and flips nose up/down, where CAUTION starts, wheels, steering mode) - `vehicleSpecs`
+- Numpad7 - Sherpa ON / OFF; in a new vehicle it sets the vehicle up - `sherpaToggle`
+- Numpad1 - Pathfinder on / off - `pathfinder`
+- Numpad5 - next steering mode - `cycleSteering`
+- Numpad6 - AWD AUTO / LOCK - `awd`
+- Space - brake (see above) - `spaceBrake`
+- Numpad8 - Key Panel and dial: hide / show (when hidden, one "Numpad8 Key Panel: show" line stays) - `rollGauge`
+- Numpad9 - Specs + metrics panel: LAGOMETER on top (shows lag and whether Sherpa or the game causes it), vehicle
+  specs, Sherpa metrics - `infoPanel`
+- Numpad4 - minimap on / off; Numpad+ / Numpad- zoom (250 m to 2 km) - `miniMap`, `mapZoomIn`, `mapZoomOut`
+- Numpad2 - continue to the next stop - `routeContinue`
+- Numpad0 - skip stop / cancel leaving - `routeSkip`
+- Numpad3 - route info on / off - `pathHelp`
 
 To rebind, create `keys.json` next to `SE2Drivetrain.dll`, e.g. `{"cycleSteering": "Keyboard::F6"}`.
+
+Tuning in `settings.json` next to the DLL (reloaded while the game runs): `SpaceBrake`, `BrakeStrength`,
+`MiddleAxleFraction`, `ModesTag` (the setup tag, default `[SPS]`).
 
 ## Known limits
 
 - Prototype: single player only unless stated otherwise.
 - A new steering mode takes effect with your next steering or throttle input.
-- Numpad5 acts on the vehicle that last got driving input.
-- Trailers are not supported yet: a trailer is its own grid (subgrid) without a cockpit, so its wheels get no anti-roll, Space brake or wheel settings. Planned: wheels on grids attached to a set-up vehicle (hinge, rotor, connector) count as part of it.
-- Built against Space Engineers 2 4.0.0.3169 (Steam). A game update can break it.
+- Trailers are not supported yet: a trailer is its own grid without a cockpit, so its wheels get no Sherpa.
+- Pathfinder doesn't check belly clearance: a very wide vehicle can ground out on a crest.
+- Crests taken above about 20 m/s can launch the vehicle.
+- Tested on Space Engineers 2 4.1.1.97 (Steam). A game update can break it.
 
 ## Credits
 
