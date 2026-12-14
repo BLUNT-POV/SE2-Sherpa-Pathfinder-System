@@ -232,6 +232,18 @@ internal static class HazardShape
                     if (run.Count == 0 || c % step == 0) run.Add(r * cols + c);
                 }
             }
+            // TRIANGLES (user 2026-12-14): one diagonal across every grid box, so each face is flat and the net bends
+            // where the ground bends. Diagonals join grid vertices only and are not merged.
+            for (int r = minR - minR % step; r + step <= maxR && mesh.Count < 2 * MeshMax; r += step)
+                for (int c = minC - minC % step; c + step <= maxC && mesh.Count < 2 * MeshMax; c += step)
+                {
+                    int i = r * cols + c, j = (r + step) * cols + c + step;
+                    if (mark[i] == id && mark[j] == id)
+                    {
+                        mesh.Add(point(r, c, h[i] + 0.2f));
+                        mesh.Add(point(r + step, c + step, h[j] + 0.2f));
+                    }
+                }
         }
 
         // One stretch of vertices (cells in order along a row or a column): greedy merge - a line goes as far as every
