@@ -34,7 +34,7 @@ Prefer starting from Steam? Add this to the game's Launch Options instead:
 
 ## What it does
 
-The plugin has two halves. **Sherpa** changes how a wheeled vehicle drives: steering modes, tipping gauge, braking and automatic AWD. **Pathfinder** plans a safe route over the terrain and warns about dangerous ground.
+The plugin has two halves. **Sherpa** changes how a wheeled vehicle drives: steering modes, tipping gauge, braking and automatic AWD. **Pathfinder** is a terrain navigation & GPS system: it plans a safe route over the terrain to your GPS stops and warns about dangerous ground.
 
 ## Sherpa (drivetrain)
 
@@ -78,7 +78,7 @@ drive), AWD (front engaged) or AWD LOCK.
 
 ## Pathfinder (how to use it)
 
-Pathfinder is a terrain navigation system. It navigates a safe path to drive and warns about dangerous ground. It only gives advice, it never steers for you. It finds terrain hazards, not flora: the route is laid once
+Pathfinder is a terrain navigation & GPS system. It navigates a safe path to drive and warns about dangerous ground. It only gives advice, it never steers for you. It finds terrain hazards, not flora: the route is laid once
 around holes, drops, cliffs and slopes your vehicle can't take, and steering between flora
 is left to you. The line only changes for unforeseen terrain or when you leave the route.
 
