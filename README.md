@@ -1,8 +1,5 @@
-# Sherpa
-
-*Drivetrain overhaul for Space Engineers 2.*
-
-Space Engineers 2 prototype plugin. SE1-style per-wheel control for SE2 rovers: choose which wheels steer, drive and brake, switch steering modes while driving, and brake with Space.
+# Sherpa / Pathfinder System
+Space Engineers 2 prototype plugin.
 
 ## Before you run it
 
@@ -23,8 +20,18 @@ Prefer starting from Steam? Add this to the game's Launch Options instead:
 
 ## What it does
 
-Vehicles you don't set up drive exactly like the stock game. A vehicle is set up as soon as one
-of its wheels has a tag, or one of its blocks has the [SPS] tag (the old `[SPS]` and `[Modes]` still work).
+**#Sherpa**
+*Drivetrain overhaul for Space Engineers 2.*
+
+Sherpa is the drivetrain half of the plugin. It adds the ability to change steering to the following settings: 
+
+Front - Front wheel turning, standard drive.
+Rear - Rear wheel turning, forklift style.
+All Wheel - Front, mid shift, and rear wheel turning enabling tighter turning radius.
+Crab - All wheels turn the same direction for angled drive.
+Skid - Skid steering enabling pivot by rotating wheels in opposite direction. Like tank treads.
+
+Vehicles you don't set up drive exactly like the stock game. A vehicle is set up as soon as it is powered on by assigning the [SPS] tag to the control seat that is first occupied. It can be reassigned by clearing the tag and selecting or adding to a different seat. Only one seat can be the driver seat.
 
 **Per-wheel settings** (for now: tags in the wheel's name in the Control Panel; later a settings box):
 
