@@ -3,6 +3,9 @@ using Keen.Game2.Simulation.WorldObjects.CubeBlocks.MechanicalBlocks.Wheels;
 using Keen.Game2.Simulation.WorldObjects.CubeGrids;
 using Keen.Game2.Simulation.Utils;
 using Keen.VRage.Core;
+using Keen.VRage.Core.Game.Data;
+using Keen.VRage.Core.Game.Systems;
+using Keen.VRage.DCS.Accessors;
 using Keen.VRage.Core.Game.Components;
 using Keen.VRage.DCS.Components;
 using Keen.VRage.DCS.Scenes;
@@ -78,6 +81,14 @@ internal static partial class WheelControl
         public long StartedMs;
         public double BusyMs;
         public int Steps, Misses, Flora, FloraFarRow;
+        // Gap fill (user 2026-12-14: a sinkhole got no bars - the rays found NOTHING past 34 m, pit or flat):
+        // a missed ray is retried 2 km down, then read from the planet height map (finest level), so the normal
+        // hazard checks see the whole strip. Missed = the normal ray found nothing (for the log).
+        public bool[] Missed = System.Array.Empty<bool>();
+        public VoxelPlanetComponent? Planet;
+        public float Voxel = 1f;
+        public double MapOffSum;
+        public int MapOffN, FilledLong, FilledMap;
         public float NearestMiss = float.NaN;
     }
 
@@ -291,7 +302,9 @@ internal static partial class WheelControl
                 Origin = origin, Fresh = fresh, Strayed = strayed, Gen = Volatile.Read(ref _pathGen), VehiclePos = ground, VehicleFwd = vfwd, Far = farPts,
                 Fwd = fwd, Up = skyUp, Right = Vector3.Cross(fwd, skyUp), StartedMs = now,
                 HalfWidth = HalfWidthOf(wheels, hubCentre, Vector3.Cross(forward, skyUp), wheelRadius),
+                Missed = new bool[rows * PathCols],
             };
+            job.Planet = NearestPlanet(ground, out job.Voxel);
             _pathJob = job;
         }
         IPhysics? physics = Sessions.Server?.Get<IPhysics>();
@@ -304,7 +317,18 @@ internal static partial class WheelControl
         {
             int r = job.Index / PathCols, c = job.Index % PathCols;
             Vector3D top = CellPoint(job, r, c, RayAbove);
-            job.H[job.Index] = GroundBelow(physics, scene, job.Ship, top, -job.Up, out float flora);
+            float raw = GroundBelow(physics, scene, job.Ship, top, -job.Up, out float flora);
+            job.H[job.Index] = raw;
+            if (float.IsNaN(raw))
+            {
+                job.Missed[job.Index] = true;
+                FillMiss(job, physics, scene, r, c, top);
+            }
+            else if (job.Planet != null && job.MapOffN < 8 && float.IsNaN(flora))
+            {   // height map vs this ray: the offset that turns map heights into strip heights (log "terrain check": 0.1 m)
+                float m = MapHeight(job.Planet, CellPoint(job, r, c, raw), job.Voxel, 0, false);
+                if (float.IsFinite(m)) { job.MapOffSum += m - raw; job.MapOffN++; }
+            }
             job.Blocked[job.Index] = !float.IsNaN(flora) && !float.IsNaN(job.H[job.Index]) && flora > job.H[job.Index] + 0.8f;
             // Trunks are thinner than the 2 m ray spacing (6th test: the line threaded trees the vehicle
             // did not fit between): a sphere swept down to just above the ground catches what is near.
@@ -315,7 +339,7 @@ internal static partial class WheelControl
                 job.Flora++;
                 job.FloraFarRow = Math.Max(job.FloraFarRow, r);   // how far out trees are seen at all
             }
-            if (float.IsNaN(job.H[job.Index]))
+            if (float.IsNaN(raw))
             {
                 job.Misses++;
                 float dist = r * PathRules.Cell;
@@ -342,6 +366,56 @@ internal static partial class WheelControl
 
     private static long _gapLogMs;
 
+    /// <summary>A missed ray: try 2 km down (a pit deeper than the normal ray), then the planet height map.</summary>
+    private static void FillMiss(PathJob job, IPhysics physics, Scene scene, int r, int c, Vector3D top)
+    {
+        int i = r * PathCols + c;
+        float deep = GroundBelow(physics, scene, job.Ship, top, -job.Up, out _, DeepRayLength);
+        if (!float.IsNaN(deep))
+        {
+            job.H[i] = deep;
+            job.FilledLong++;
+            return;
+        }
+        if (job.Planet == null || job.MapOffN == 0)
+            return;
+        float m = MapHeight(job.Planet, CellPoint(job, r, c, 0f), job.Voxel, 0, true);
+        if (float.IsFinite(m))
+        {
+            job.H[i] = (float)(m - job.MapOffSum / job.MapOffN);
+            job.FilledMap++;
+        }
+    }
+
+    private const float DeepRayLength = 2150f;   // from RayAbove (150 m up) to 2 km below the vehicle
+
+    /// <summary>The planet height map at a point (level 0 = finest; pinned = load that map tile first), metres.</summary>
+    private static float MapHeight(VoxelPlanetComponent p, Vector3D world, float voxel, int level, bool pinned)
+    {
+        try { return p.QueryMaterialAndBiome(p.WorldToLocalPosition(world), level, pinned).SampledHeight * voxel; }
+        catch { return float.NaN; }
+    }
+
+    private static VoxelPlanetComponent? NearestPlanet(Vector3D at, out float voxel)
+    {
+        voxel = 1f;
+        VoxelPlanetComponent? planet = null;
+        double best = double.MaxValue;
+        if (Sessions.Server is not { } session)
+            return null;
+        foreach (var e in session.GetEntitiesOfType<VoxelPlanetComponent>())
+        {
+            VoxelPlanetComponent? p = e.TryGet<VoxelPlanetComponent>();
+            if (p == null)
+                continue;
+            double d = (p.Data.GetWorldTransform().Position - at).LengthSquared();
+            if (d < best) { best = d; planet = p; }
+        }
+        if (planet != null)
+            voxel = planet.VoxelSize;
+        return planet;
+    }
+
     /// <summary>
     /// DIAGNOSTIC (user 2026-12-14: a big sinkhole 34 m ahead got no warning; the rays found no ground from 34 m on,
     /// across the whole strip). When ground is missing closer than 60 m, at most every 10 s, log height profiles
@@ -356,35 +430,37 @@ internal static partial class WheelControl
         _gapLogMs = now;
         int missRow = -1, missCol = -1;
         for (int i = 0; i < job.Rows * PathCols && missRow < 0; i++)
-            if (float.IsNaN(job.H[i])) { missRow = i / PathCols; missCol = i % PathCols; }
+            if (job.Missed[i]) { missRow = i / PathCols; missCol = i % PathCols; }
         if (missRow < 0)
             return;
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        VoxelPlanetComponent? planet = _calPlanet;
+        VoxelPlanetComponent? planet = job.Planet;
         float refRay = job.H[job.StartCol];
         var refMap = new float[5];
         if (planet != null)
             for (int l = 0; l < 5; l++)
-                refMap[l] = MapHeight(planet, CellPoint(job, 0, job.StartCol, float.IsNaN(refRay) ? 0f : refRay), l);
-        Log.Write($"Pathfinder GAP PROBE: no ground from {missRow * PathRules.Cell:F0} m (row {missRow} col {missCol}), {job.Misses} of {job.Rows * PathCols} rays missed. "
+                refMap[l] = MapAt(planet, CellPoint(job, 0, job.StartCol, float.IsNaN(refRay) ? 0f : refRay), l);
+        Log.Write($"Pathfinder GAP PROBE: no ground from {missRow * PathRules.Cell:F0} m (row {missRow} col {missCol}), {job.Misses} of {job.Rows * PathCols} rays missed, "
+            + $"filled {job.FilledLong} by the 2 km ray and {job.FilledMap} from the height map ({job.MapOffN} calibration points). "
             + "Per point: ray / 2 km ray / height map L0 L1 L2 L3 L0pinned, metres vs the ground under the vehicle ('--' = nothing)"
-            + (planet == null ? "; NO height map (no GPS destination set)." : "."));
+            + (planet == null ? "; NO planet found." : "."));
         foreach (int col in new[] { missCol, Math.Clamp(missCol - 6, 0, PathCols - 1), Math.Clamp(missCol + 6, 0, PathCols - 1), job.StartCol }.Distinct())
         {
             var sb = new System.Text.StringBuilder($"  col {col} ({(col - job.StartCol) * PathRules.Cell:+0;-0} m side):");
             for (int r = Math.Max(0, missRow - 4); r < job.Rows && r <= missRow + 24; r += 2)
             {
-                float ray = job.H[r * PathCols + col];
+                bool missed = job.Missed[r * PathCols + col];
+                float ray = missed ? float.NaN : job.H[r * PathCols + col];
                 float lng = float.NaN;
-                if (float.IsNaN(ray))
-                    lng = GroundBelow(physics, scene, job.Ship, CellPoint(job, r, col, RayAbove), -job.Up, out _, 2000f);
+                if (missed)
+                    lng = GroundBelow(physics, scene, job.Ship, CellPoint(job, r, col, RayAbove), -job.Up, out _, DeepRayLength);
                 sb.Append($" | {r * PathRules.Cell:F0}m {Fmt(ray - refRay)} / {Fmt(lng - refRay)}");
                 if (planet != null)
                 {
                     sb.Append(" /");
                     Vector3D at = CellPoint(job, r, col, float.IsNaN(ray) ? 0f : ray);
                     for (int l = 0; l < 5; l++)
-                        sb.Append(' ').Append(Fmt(MapHeight(planet, at, l) - refMap[l]));
+                        sb.Append(' ').Append(Fmt(MapAt(planet, at, l) - refMap[l]));
                 }
             }
             Log.Write(sb.ToString());
@@ -392,14 +468,7 @@ internal static partial class WheelControl
         Log.Write($"Pathfinder GAP PROBE took {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:F1} ms.");
 
         static string Fmt(float v) => float.IsNaN(v) ? "--" : v.ToString("+0.0;-0.0");
-        static float MapHeight(VoxelPlanetComponent p, Vector3D world, int level)
-        {
-            try
-            {
-                return p.QueryMaterialAndBiome(p.WorldToLocalPosition(world), level == 4 ? 0 : level, level == 4).SampledHeight * _calVoxel;
-            }
-            catch { return float.NaN; }
-        }
+        float MapAt(VoxelPlanetComponent p, Vector3D world, int level) => MapHeight(p, world, job.Voxel, level == 4 ? 0 : level, level == 4);
     }
 
     /// <summary>Squared distance to the nearest point of a line, and its index.</summary>
@@ -797,7 +866,7 @@ internal static partial class WheelControl
             int lastRow = path == null ? 0 : path[^1] / PathCols;
             Log.Write($"Pathfinder '{job.Vehicle}' ({(job.Fresh ? "NEW route from the vehicle" : "following the route")}, {job.Flora} cells with buildings/vehicles, farthest {job.FloraFarRow * PathRules.Cell:F0} m ahead; ray hits so far: ground {_rayGround}, obstacles {_rayObstacle}):{PathCols} x {job.Rows} cells ({(job.Rows - 1) * PathRules.Cell:F0} m ahead), "
                 + $"{job.BusyMs:F1} ms over {job.Steps} steps, no ground on {job.Misses} rays"
-                + (float.IsNaN(job.NearestMiss) ? "" : $" (nearest {job.NearestMiss:F0} m ahead)")
+                + (float.IsNaN(job.NearestMiss) ? "" : $" (nearest {job.NearestMiss:F0} m ahead; filled {job.FilledLong} by 2 km ray, {job.FilledMap} from height map)")
                 + (path == null ? ", NO drivable way" : $", route {path.Count} points to {lastRow * PathRules.Cell:F0} m, {path.Count(k => harder[k])} harder")
                 + $", hazards {route.Markers.Length} ({edges.Count(z => z.Bank)} bank edges), width {2 * job.HalfWidth:F1} m, goal row {goalRow} col {goalCol} (start col {job.StartCol}); limits climb {lim.ClimbDeg:F0} / descend {lim.DescendDeg:F0} / tilt {lim.TiltDeg:F0} deg, drop {lim.DropM:F1} m.");
         }
