@@ -96,7 +96,7 @@ internal static partial class WheelControl
     private static readonly List<(Vector3D Pos, long Ms)> _announced = new();
 
     /// <summary>World unload / leaving the seat: nothing old is surveyed or drawn.</summary>
-    internal static void ClearPath() { _pathJob = null; _route = null; _pathLogMs = 0; _clearAnnounced = true; Interlocked.Increment(ref _pathGen); ClearMiniTrail(); }
+    internal static void ClearPath() { _pathJob = null; _route = null; _pathLogMs = 0; _clearAnnounced = true; Interlocked.Increment(ref _pathGen); ClearMiniTrail(); ClearCircle(); }
     private static volatile bool _clearAnnounced;
     private static int _pathGen;   // bumped on clear: a survey started before it is thrown away
     private static long _pathLogMs;
@@ -121,6 +121,8 @@ internal static partial class WheelControl
             if (mapFwd.LengthSquared() > 0.01f)
                 MiniMapPose(v.Name, hubCentre - (Vector3D)(skyUp * wheelRadius), Vector3.Normalize(mapFwd), skyUp, now);
         }
+        // 200 m hazard circle (HazardCircle.cs, user 2026-12-14): always, before any route / stop logic can return.
+        CircleStep(v, grid, scene, hubCentre - (Vector3D)(skyUp * wheelRadius), forward, skyUp, wheelRadius, limits, wheels, now);
         PathJob? job = _pathJob;
         // A survey from another vehicle, or left unfinished (stood up, sat again), starts over.
         if (job != null && (job.Vehicle != v.Name || now - job.StartedMs > 3000))
@@ -889,7 +891,9 @@ internal static partial class WheelControl
         if (!_pathOn || _seatedVehicle == null || _tagWasOn == false)   // unpowered: Key Panel reads OFF, draw nothing
             return;
         PathRoute? route = _route;
-        if (route == null || Environment.TickCount64 - route.AtMs > 2000)
+        bool routeLive = route != null && Environment.TickCount64 - route.AtMs <= 2000;
+        DrawCircleMarkers(__instance, routeLive ? route!.Markers : null);   // 200 m circle bars, with or without a route
+        if (!routeLive)
             return;
         for (int i = 1; i < route.Points.Length; i++)
         {
