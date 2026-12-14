@@ -14,19 +14,19 @@ save you care about first.
 
 ## Try it
 
-Unzip into `C:\Games\SPS`. Then run it one of two ways:
+Unzip into `C:\Games\SPS`, or into your existing plugins folder if you already have one. Then run it one of two ways:
 
 - **Option 1: double-click `launch.cmd`** in that folder. It finds Space Engineers 2 through Steam and
   starts it with the plugin. If it can't find Steam, run `.\find-game.ps1 -SteamDir "<folder containing steam.exe>"`
   once in PowerShell.
 - **Option 2: start from Steam.** Right-click Space Engineers 2 in your Steam Library > Properties >
-  Launch Options, and add `-plugins:"C:\Games\SPS\SE2Drivetrain.dll"`.
+  Launch Options, and add `-plugins:"C:\Games\SPS\SE2Drivetrain.dll"` (if you used your own plugins folder, put its path there instead).
 
 In game: load a world, sit in a wheeled vehicle's seat and press [Num7] to set it up (see SPS Keys below), then drive it.
 
 ## Overview
 
-## SPS Keys
+### SPS Keys
 
 - [Num7] - Sherpa ON / OFF; in a new vehicle it sets the vehicle up
 - [Num5] - next steering mode of the vehicle you are driving (Sherpa ON)
@@ -40,7 +40,7 @@ In game: load a world, sit in a wheeled vehicle's seat and press [Num7] to set i
 - [Num4] - minimap on / off; [Num+] / [Num-] zoom (250 m, 500 m, 1 km, 2 km)
 - [Space] - brake (see below)
 
-## Sherpa (drivetrain)
+### Sherpa (drivetrain)
 
 *Drivetrain overhaul for Space Engineers 2.*
 
@@ -80,7 +80,7 @@ themselves when the rear slips or the vehicle is stuck, and drop out again 3 s l
 switches between AUTO and LOCK (all wheels always). The lamp under the dial [Num8] shows AWD AUTO (rear
 drive), AWD (front engaged) or AWD LOCK.
 
-## Pathfinder (how to use it)
+### Pathfinder (how to use it)
 
 Pathfinder is a terrain navigation & GPS system. It navigates a safe path to drive and warns about dangerous ground. It only gives advice, it never steers for you. It finds terrain hazards, not flora: the route is laid once
 around holes, drops, cliffs and slopes your vehicle can't take, and steering between flora
@@ -112,7 +112,7 @@ is left to you. The line only changes for unforeseen terrain or when you leave t
 
 Currently, only your own GPS points can be picked (not mission or system markers).
 
-### How steep a route may climb
+#### How steep a route may climb
 
 Pathfinder works out how steep a vehicle can climb from its weight, wheel torque and wheel size (the
 [Num9] panel shows it: "Pathfinder plans climbs up to ..."). The route also stays inside the angles where
@@ -121,7 +121,7 @@ at most the forward flip angle (never over 35°), and side slopes at most 70 % o
 The long-range (dashed pale blue) plan uses 80 % of the climb limit, because its coarse grid can hide
 short steep bits. The limits assume firm ground; they don't know sand from rock.
 
-## Specs & Metrics [Num9]
+### Specs & Metrics [Num9]
 
 - **LAGOMETER** (top, for testing): a line graph of frame time, Pathfinder scan time and draw time. Its headline says
   whether lag comes from Sherpa (and which part: ray scanning, route planning, hazard search, hazard shapes
