@@ -13,7 +13,7 @@ save you care about first.
 1. Unzip anywhere.
 2. Double-click `launch.cmd`. It finds Space Engineers 2 through Steam and starts it with the plugin.
    If it can't find Steam, run `.\find-game.ps1 -SteamDir "<folder containing steam.exe>"` once in PowerShell.
-3. Load a world, rename a few wheels of a rover (tags below) and drive it.
+3. Load a world, sit in a wheeled vehicle's seat and press [Num7] to set it up (see Keys below), then drive it.
 
 Prefer starting from Steam? Add this to the game's Launch Options instead:
 `-plugins:"C:\full\path\to\SE2Drivetrain.dll"`
@@ -34,7 +34,10 @@ Prefer starting from Steam? Add this to the game's Launch Options instead:
 
 ## What it does
 
-**#Sherpa**
+The plugin has two halves. **Sherpa** changes how a wheeled vehicle drives: steering modes, tipping gauge, braking and automatic AWD. **Pathfinder** plans a safe route over the terrain and warns about dangerous ground.
+
+## Sherpa (drivetrain)
+
 *Drivetrain overhaul for Space Engineers 2.*
 
 Sherpa is the drivetrain half of the plugin. It adds the ability to change steering to the following settings: 
