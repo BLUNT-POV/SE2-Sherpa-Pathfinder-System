@@ -43,10 +43,10 @@ internal static partial class WheelControl
     {
         // Info panel (user 2026-12-12): vehicle specs on top, Sherpa metrics below, one panel on Numpad9.
         var col = new StackPanel { Spacing = 2, MinWidth = ChartW };
+        col.Children.Add(BuildLagMeter(text, dim));   // user 2026-12-14: Lagometer on top, specs etc. below (LagMeter.cs)
         if (_specList != null)
             col.Children.Add(_specList);
         col.Children.Add(new TextBlock { Text = "SHERPA METRICS", Foreground = text, FontSize = 11, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 6, 0, 0) });
-        col.Children.Add(_loadText = new TextBlock { Text = "", Foreground = dim, FontSize = 10 });   // user 2026-12-14: LAG
         col.Children.Add(_cmpHost = new StackPanel());
         _cmpShown = "";
         return new Border
@@ -64,8 +64,7 @@ internal static partial class WheelControl
         _chartPanel.IsVisible = _chartOn;
         if (!_chartOn || _cmpHost == null)
             return;
-        if (_loadText != null)
-            _loadText.Text = LoadLine();
+        UpdateLagMeter();
         string key = CompareKey();
         if (key == _cmpShown)
             return;
@@ -75,6 +74,5 @@ internal static partial class WheelControl
     }
 
     private static StackPanel? _cmpHost;
-    private static TextBlock? _loadText;
     private static string _cmpShown = "";
 }

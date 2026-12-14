@@ -303,12 +303,14 @@ internal static partial class WheelControl
     private static void NoteScanStep(double ms)
     {
         if (ms > _scanStepMaxWin) _scanStepMaxWin = ms;
+        LagScan(ms);
     }
 
     /// <summary>Client, end of each drawn frame: averages per second for the Num9 line, a LOAD log line every 5 s.</summary>
     private static void NoteDraw(double ms, int lines)
     {
         _drawMsSum += ms; _drawLinesSum += lines; _drawFrames++;
+        LagDraw(ms, lines, Environment.TickCount64);
         if (ms > _drawMsMax) _drawMsMax = ms;
         if (lines > _drawLinesMax) _drawLinesMax = lines;
         long now = Environment.TickCount64;
