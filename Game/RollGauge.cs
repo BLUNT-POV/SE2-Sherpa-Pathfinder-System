@@ -282,6 +282,10 @@ internal static partial class WheelControl
             SherpaOff = !SherpaOff;
             foreach (var vh in _vehicles.Values)
                 vh.Loaded = false;   // re-read now
+            // 12-14: the screen's copy was re-read above BEFORE the switch, so it kept "modes off" (no Num5 Steering
+            // row) until re-seated. Read it again now that SherpaOff has changed.
+            if (_seatBlock?.Grid is Keen.Game2.Simulation.WorldObjects.CubeGrids.CubeGridComponent nowGrid)
+                _seatedVehicle = VehicleOf(nowGrid);
             Log.Write($"Sherpa {(SherpaOff ? "OFF (stock vehicle)" : "ON")}.");
             Toast(SherpaOff ? "SHERPA OFF" : "SHERPA ON");
             Dispatcher.UIThread.Post(ApplyGaugeVisibility);
