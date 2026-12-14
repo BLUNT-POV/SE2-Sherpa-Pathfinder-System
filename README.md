@@ -4,19 +4,6 @@
 
 SPS is a Space Engineers 2 plugin for wheeled vehicles. **Sherpa** upgrades the drivetrain with five steering modes (Front, Rear, All Wheel, Crab, Skid), a tipping gauge built from your vehicle's real centre of mass, smarter braking and automatic AWD. **Pathfinder** is a terrain navigation & GPS system: it plans a safe route to your GPS stops around holes, drops, cliffs and slopes your vehicle can't take, and shows it on screen and on a minimap. It only advises; you always steer.
 
-## Keys
-
-- [Num7] - Sherpa ON / OFF; in a new vehicle it sets the vehicle up
-- [Num5] - next steering mode of the vehicle you are driving (Sherpa ON)
-- [Num6] - AWD AUTO / LOCK
-- [Num8] - Gauge (Inclinometer) and Key Panel show / hide
-- [Num9] - Specs & Metrics panel (see below)
-- [Num1] - Pathfinder on / off
-- [Num2] - continue to the next stop
-- [Num0] - skip stop / cancel leaving
-- [Num3] - show/hide the route info card
-- [Num4] - minimap on / off; [Num+] / [Num-] zoom (250 m, 500 m, 1 km, 2 km)
-- [Space] - brake (see below)
 
 ## Before you run it
 
@@ -30,10 +17,26 @@ save you care about first.
 1. Unzip anywhere.
 2. Double-click `launch.cmd`. It finds Space Engineers 2 through Steam and starts it with the plugin.
    If it can't find Steam, run `.\find-game.ps1 -SteamDir "<folder containing steam.exe>"` once in PowerShell.
-3. Load a world, sit in a wheeled vehicle's seat and press [Num7] to set it up (see Keys above), then drive it.
+3. Load a world, sit in a wheeled vehicle's seat and press [Num7] to set it up (see SPS Keys below), then drive it.
 
 Prefer starting from Steam? Add this to the game's Launch Options instead:
 `-plugins:"C:\full\path\to\SE2Drivetrain.dll"`
+
+## Overview
+
+## SPS Keys
+
+- [Num7] - Sherpa ON / OFF; in a new vehicle it sets the vehicle up
+- [Num5] - next steering mode of the vehicle you are driving (Sherpa ON)
+- [Num6] - AWD AUTO / LOCK
+- [Num8] - Gauge (Inclinometer) and Key Panel show / hide
+- [Num9] - Specs & Metrics panel (see below)
+- [Num1] - Pathfinder on / off
+- [Num2] - continue to the next stop
+- [Num0] - skip stop / cancel leaving
+- [Num3] - show/hide the route info card
+- [Num4] - minimap on / off; [Num+] / [Num-] zoom (250 m, 500 m, 1 km, 2 km)
+- [Space] - brake (see below)
 
 ## Sherpa (drivetrain)
 
