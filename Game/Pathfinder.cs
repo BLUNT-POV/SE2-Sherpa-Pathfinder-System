@@ -797,7 +797,7 @@ internal static partial class WheelControl
         int vehR = (int)MathF.Round(vd.Dot(job.Fwd) / PathRules.Cell), vehC = (int)MathF.Round(vd.Dot(job.Right) / PathRules.Cell) + job.StartCol;
         route = route with
         {
-            Hazards = HazardShape.Build(job.H, PathCols, job.Rows, edges, (r, c, u) => CellPoint(job, r, c, u), job.Up, vehR, vehC, bigDrop,
+            Hazards = HazardShape.Build(job.H, PathCols, job.Rows, edges, (r, c, u) => CellPoint(job, r, c, u), job.Up, vehR, vehC, bigDrop, PathRules.Cell * MathF.Tan(0.6f * wallDeg * MathF.PI / 180f),
                 new HazardArea(job.Origin, job.Fwd, job.Right, job.StartCol, job.Rows, PathCols)),
         };
         _route = route;

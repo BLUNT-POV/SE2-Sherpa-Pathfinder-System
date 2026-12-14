@@ -209,7 +209,7 @@ internal static partial class WheelControl
             return;
         }
         k.FindRow = -1;   // the next step starts a new scan cycle
-        CircleHazards(k, k.FindEdges, bigDrop, ground, forward, skyUp, now);
+        CircleHazards(k, k.FindEdges, bigDrop, PathRules.Cell * MathF.Tan(0.6f * wallDeg * MathF.PI / 180f), ground, forward, skyUp, now);
         NoteScanStep(System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
     }
 
@@ -263,10 +263,10 @@ internal static partial class WheelControl
     }
 
     /// <summary>Hazards on the whole circle (edges from CircleFindStep): rim / mesh / beacons; CAUTION like the strip.</summary>
-    private static void CircleHazards(Circle k, List<PathRules.Hazard> edges, float bigDrop, Vector3D ground, Vector3 forward, Vector3 skyUp, long now)
+    private static void CircleHazards(Circle k, List<PathRules.Hazard> edges, float bigDrop, float wallStepM, Vector3D ground, Vector3 forward, Vector3 skyUp, long now)
     {
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        HazardDraw look = HazardShape.Build(k.H, CircleN, CircleN, edges, (r, c, u) => CirclePoint(k, r, c, u), k.Up, k.VehR, k.VehC, bigDrop);
+        HazardDraw look = HazardShape.Build(k.H, CircleN, CircleN, edges, (r, c, u) => CirclePoint(k, r, c, u), k.Up, k.VehR, k.VehC, bigDrop, wallStepM);
         double shapeMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         edges.Sort((a, b) => Sq(a.Row - k.VehR, a.Col - k.VehC).CompareTo(Sq(b.Row - k.VehR, b.Col - k.VehC)));
         var kept = new List<PathRules.Hazard>();

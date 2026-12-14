@@ -38,7 +38,7 @@ internal static class HazardShape
     /// (vehR, vehC) = the vehicle's square (clamped into the grid), eyeH its ground height.
     /// </summary>
     public static HazardDraw Build(float[] h, int cols, int rows, List<PathRules.Hazard> edges,
-        Func<float, float, float, Vector3D> point, Vector3 up, int vehR, int vehC, float bigDrop, HazardArea? area = null)
+        Func<float, float, float, Vector3D> point, Vector3 up, int vehR, int vehC, float bigDrop, float wallStepM, HazardArea? area = null)
     {
         if (edges.Count == 0)
             return HazardDraw.Empty with { Up = up, Area = area };
@@ -60,6 +60,18 @@ internal static class HazardShape
         Vector3D RimPoint(PathRules.Hazard z) => point(z.Row + z.DirRow * 0.5f, z.Col + z.DirCol * 0.5f, h[z.Row * cols + z.Col] + 0.3f);
         bool Joins(PathRules.Hazard a, PathRules.Hazard b) => a.DirRow * b.DirRow + a.DirCol * b.DirCol >= 0;   // not two sides of a ridge
         bool Same(PathRules.Hazard a, PathRules.Hazard b) => a.DirRow == b.DirRow && a.DirCol == b.DirCol;
+        // The rim is the TOP of the wall only (user 2026-12-14: a sloping wall is many edge squares deep and a line on
+        // each filled it in red): an edge square whose square behind it (away from the drop) is an edge too is lower
+        // on the same wall.
+        var top = new Dictionary<int, PathRules.Hazard>();
+        foreach (var (key, z) in at)
+            if (!(Edge(z.Row - z.DirRow, z.Col - z.DirCol, out PathRules.Hazard b) && Joins(b, z)))
+                top[key] = z;
+        bool Top(int r, int c, out PathRules.Hazard z)
+        {
+            z = default;
+            return r >= 0 && r < rows && c >= 0 && c < cols && top.TryGetValue(r * cols + c, out z);
+        }
 
         // Groups: edge cells that touch (8 ways) = one hazard.
         var group = new Dictionary<int, int>(at.Count);
@@ -102,39 +114,61 @@ internal static class HazardShape
             {
                 if (rim.Count >= 2 * RimMax)
                     break;
+                if (!top.ContainsKey(z.Row * cols + z.Col))
+                    continue;   // lower on the wall: only the top line is drawn
+                bool linked = false;
+                foreach (var (dr, dc) in new[] { (0, 1), (1, 0), (0, -1), (-1, 0) })
+                    if (Top(z.Row + dr, z.Col + dc, out PathRules.Hazard o) && Joins(z, o)) linked = true;
                 foreach (var (dr, dc) in new[] { (0, 1), (1, 0) })
                 {
-                    if (!Edge(z.Row + dr, z.Col + dc, out PathRules.Hazard n) || !Joins(z, n))
+                    if (!Top(z.Row + dr, z.Col + dc, out PathRules.Hazard n) || !Joins(z, n))
                         continue;
                     if (Same(z, n))
                     {
-                        if (Edge(z.Row - dr, z.Col - dc, out PathRules.Hazard p) && Same(p, z))
+                        if (Top(z.Row - dr, z.Col - dc, out PathRules.Hazard p) && Same(p, z))
                             continue;   // inside a run: the run's first cell draws it
                         PathRules.Hazard last = n;
-                        while (Edge(last.Row + dr, last.Col + dc, out PathRules.Hazard m) && Same(m, last))
+                        while (Top(last.Row + dr, last.Col + dc, out PathRules.Hazard m) && Same(m, last))
                             last = m;
                         rim.Add(RimPoint(z)); rim.Add(RimPoint(last));
                     }
                     else { rim.Add(RimPoint(z)); rim.Add(RimPoint(n)); }
                 }
-                foreach (var (dr, dc) in new[] { (1, 1), (1, -1) })
-                    if (Edge(z.Row + dr, z.Col + dc, out PathRules.Hazard n) && Joins(z, n)
-                        && !Edge(z.Row + dr, z.Col, out _) && !Edge(z.Row, z.Col + dc, out _))
-                    { rim.Add(RimPoint(z)); rim.Add(RimPoint(n)); }
-            }
-            if (groups[g].Cells.Count == 1 && rim.Count < 2 * RimMax)
-            {   // a lone edge cell: a 2 m stroke so it still shows
-                PathRules.Hazard z = groups[g].Cells[0];
-                float sr = -z.DirCol * 0.5f, sc = z.DirRow * 0.5f;
-                float hz = h[z.Row * cols + z.Col] + 0.3f;
-                rim.Add(point(z.Row + z.DirRow * 0.5f - sr, z.Col + z.DirCol * 0.5f - sc, hz));
-                rim.Add(point(z.Row + z.DirRow * 0.5f + sr, z.Col + z.DirCol * 0.5f + sc, hz));
+                foreach (var (dr, dc) in new[] { (1, 1), (1, -1), (-1, 1), (-1, -1) })
+                    if (Top(z.Row + dr, z.Col + dc, out PathRules.Hazard n) && Joins(z, n)
+                        && !Top(z.Row + dr, z.Col, out _) && !Top(z.Row, z.Col + dc, out _))
+                    {
+                        linked = true;
+                        if (dr > 0) { rim.Add(RimPoint(z)); rim.Add(RimPoint(n)); }   // each diagonal drawn once
+                    }
+                if (!linked)
+                {   // a lone top square: a 2 m stroke along the edge so it still shows
+                    float sr = -z.DirCol * 0.5f, sc = z.DirRow * 0.5f;
+                    float hz = h[z.Row * cols + z.Col] + 0.3f;
+                    rim.Add(point(z.Row + z.DirRow * 0.5f - sr, z.Col + z.DirCol * 0.5f - sc, hz));
+                    rim.Add(point(z.Row + z.DirRow * 0.5f + sr, z.Col + z.DirCol * 0.5f + sc, hz));
+                }
             }
         }
 
-        // MESH on the low side of the nearest few hole / drop hazards (banks: rim only).
+        // MESH on the WALLS of the nearest few hole / drop hazards (user 2026-12-14: walls only - not the flat ground
+        // at the foot of a cliff or a flat pit floor; banks: rim only). A wall square = the ground falls away from it
+        // by more than wallStepM to a neighbour; the flood starts at the edge squares and stops at the foot.
         var mesh = new List<Vector3D>();
-        var mark = new int[cols * rows];   // group + 1 whose mesh region holds the cell
+        var mark = new int[cols * rows];   // group + 1 whose wall holds the cell
+        bool Wall(int r, int c, float q)
+        {
+            foreach (var (dr, dc) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+            {
+                int nr = r + dr, nc = c + dc;
+                if (nr < 0 || nr >= rows || nc < 0 || nc >= cols)
+                    continue;
+                float n = h[nr * cols + nc];
+                if (!float.IsNaN(n) && q - n > wallStepM)
+                    return true;
+            }
+            return false;
+        }
         int meshed = 0;
         foreach (int g in order)
         {
@@ -145,39 +179,38 @@ internal static class HazardShape
                 continue;
             meshed++;
             int id = g + 1;
-            var queue = new Queue<(int R, int C, int SR, int SC, float Top)>();
+            var queue = new Queue<(int R, int C, int SR, int SC, bool Start)>();
             foreach (PathRules.Hazard z in cells)
                 if (!z.Bank)
-                    queue.Enqueue((z.Row + z.DirRow, z.Col + z.DirCol, z.Row, z.Col, h[z.Row * cols + z.Col]));
+                    queue.Enqueue((z.Row, z.Col, z.Row, z.Col, true));
             var region = new List<int>();
             while (queue.Count > 0)
             {
-                var (r, c, sr, sc, top) = queue.Dequeue();
+                var (r, c, sr, sc, start) = queue.Dequeue();
                 if (r < 0 || r >= rows || c < 0 || c >= cols || mark[r * cols + c] != 0)
                     continue;
                 if (Math.Abs(r - sr) > MeshReachCells || Math.Abs(c - sc) > MeshReachCells)
                     continue;
                 float q = h[r * cols + c];
-                if (float.IsNaN(q) || q > top - bigDrop / 2)
-                    continue;
+                if (float.IsNaN(q) || (!start && (at.ContainsKey(r * cols + c) || !Wall(r, c, q))))
+                    continue;   // the foot (ground no longer falling away), or another edge square (it starts its own)
                 mark[r * cols + c] = id;
                 region.Add(r * cols + c);
-                queue.Enqueue((r + 1, c, sr, sc, top)); queue.Enqueue((r - 1, c, sr, sc, top));
-                queue.Enqueue((r, c + 1, sr, sc, top)); queue.Enqueue((r, c - 1, sr, sc, top));
+                queue.Enqueue((r + 1, c, sr, sc, false)); queue.Enqueue((r - 1, c, sr, sc, false));
+                queue.Enqueue((r, c + 1, sr, sc, false)); queue.Enqueue((r, c - 1, sr, sc, false));
             }
-            int step = groups[g].NearSq * PathRules.Cell * PathRules.Cell <= NearM * NearM ? 2 : 4;   // 4 m near, 8 m far
+            // Lines every 4 m (8 m far) each way, following the ground square by square.
+            int step = groups[g].NearSq * PathRules.Cell * PathRules.Cell <= NearM * NearM ? 2 : 4;
             foreach (int i in region)
             {
                 if (mesh.Count >= 2 * MeshMax)
                     break;
                 int r = i / cols, c = i % cols;
-                if (r % step != 0 || c % step != 0)
-                    continue;
                 Vector3D a = point(r, c, h[i] + 0.2f);
-                if (r + step < rows && mark[(r + step) * cols + c] == id)
-                { mesh.Add(a); mesh.Add(point(r + step, c, h[(r + step) * cols + c] + 0.2f)); }
-                if (c + step < cols && mark[r * cols + c + step] == id)
-                { mesh.Add(a); mesh.Add(point(r, c + step, h[r * cols + c + step] + 0.2f)); }
+                if (c % step == 0 && r + 1 < rows && mark[(r + 1) * cols + c] == id)
+                { mesh.Add(a); mesh.Add(point(r + 1, c, h[(r + 1) * cols + c] + 0.2f)); }
+                if (r % step == 0 && c + 1 < cols && mark[r * cols + c + 1] == id)
+                { mesh.Add(a); mesh.Add(point(r, c + 1, h[r * cols + c + 1] + 0.2f)); }
             }
         }
 
@@ -186,9 +219,9 @@ internal static class HazardShape
         foreach (int g in order)
         {
             PathRules.Hazard z = groups[g].Nearest;
-            float top = h[z.Row * cols + z.Col] + 1f;
-            if (Hidden(h, cols, rows, vehR, vehC, eyeH, z.Row, z.Col, top))
-                beacons.Add(point(z.Row, z.Col, top - 1f));
+            float aim = h[z.Row * cols + z.Col] + 1f;
+            if (Hidden(h, cols, rows, vehR, vehC, eyeH, z.Row, z.Col, aim))
+                beacons.Add(point(z.Row, z.Col, aim - 1f));
         }
         return new HazardDraw(rim.ToArray(), mesh.ToArray(), beacons.ToArray(), up, area);
     }
@@ -227,8 +260,8 @@ internal static partial class WheelControl
         {
             if (skip != null && skip.Contains((d.Rim[i] + d.Rim[i + 1]) * 0.5))
                 continue;
-            Line(ui, d.Rim[i], RimGlow, d.Rim[i + 1], 18f);
-            Line(ui, d.Rim[i], RimRed, d.Rim[i + 1], 6f);
+            Line(ui, d.Rim[i], RimGlow, d.Rim[i + 1], 10f);
+            Line(ui, d.Rim[i], RimRed, d.Rim[i + 1], 4f);
             _drawRim += 2;
         }
         for (int i = 0; i + 1 < d.Mesh.Length; i += 2)
