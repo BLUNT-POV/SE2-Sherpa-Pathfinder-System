@@ -14,14 +14,13 @@ save you care about first.
 
 ## Try it
 
-Unzip to a folder you will keep, for example `C:\Games\SPS`. Then run it one of two ways:
+Unzip into `C:\Games\SPS`. Then run it one of two ways:
 
 - **Option 1: double-click `launch.cmd`** in that folder. It finds Space Engineers 2 through Steam and
   starts it with the plugin. If it can't find Steam, run `.\find-game.ps1 -SteamDir "<folder containing steam.exe>"`
   once in PowerShell.
 - **Option 2: start from Steam.** Right-click Space Engineers 2 in your Steam Library > Properties >
-  Launch Options, and add the path to `SE2Drivetrain.dll` in that folder, for example
-  `-plugins:"C:\Games\SPS\SE2Drivetrain.dll"`.
+  Launch Options, and add `-plugins:"C:\Games\SPS\SE2Drivetrain.dll"`.
 
 In game: load a world, sit in a wheeled vehicle's seat and press [Num7] to set it up (see SPS Keys below), then drive it.
 
