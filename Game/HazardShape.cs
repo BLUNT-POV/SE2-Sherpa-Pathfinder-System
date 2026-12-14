@@ -30,7 +30,7 @@ internal sealed record HazardDraw(Vector3D[] Rim, Vector3D[] Mesh, Vector3D[] Be
 
 internal static class HazardShape
 {
-    private const int RimMax = 600, MeshMax = 600, MeshHazards = 3, MeshReachCells = 15;   // 15 cells = 30 m
+    private const int RimMax = 600, MeshMax = 1500, MeshHazards = 5, MeshReachCells = 15;   // 15 cells = 30 m
     private const float NearM = 60f, EyeM = 2.5f;
 
     /// <summary>
@@ -179,38 +179,84 @@ internal static class HazardShape
                 continue;
             meshed++;
             int id = g + 1;
-            var queue = new Queue<(int R, int C, int SR, int SC, bool Start)>();
+            var queue = new Queue<(int R, int C, int SR, int SC, float Top, bool Start)>();
             foreach (PathRules.Hazard z in cells)
                 if (!z.Bank)
-                    queue.Enqueue((z.Row, z.Col, z.Row, z.Col, true));
-            var region = new List<int>();
+                    queue.Enqueue((z.Row, z.Col, z.Row, z.Col, h[z.Row * cols + z.Col], true));
+            int minR = rows, maxR = -1, minC = cols, maxC = -1;
             while (queue.Count > 0)
             {
-                var (r, c, sr, sc, start) = queue.Dequeue();
+                var (r, c, sr, sc, topH, start) = queue.Dequeue();
                 if (r < 0 || r >= rows || c < 0 || c >= cols || mark[r * cols + c] != 0)
                     continue;
                 if (Math.Abs(r - sr) > MeshReachCells || Math.Abs(c - sc) > MeshReachCells)
                     continue;
                 float q = h[r * cols + c];
-                if (float.IsNaN(q) || (!start && (at.ContainsKey(r * cols + c) || !Wall(r, c, q))))
-                    continue;   // the foot (ground no longer falling away), or another edge square (it starts its own)
+                // Only DOWN from the edge it started at (user 2026-12-14: the net climbed the hill behind a rim - a rising
+                // hillside "falls away" toward the rim too), and only while the ground still falls away (stops at the foot).
+                if (float.IsNaN(q) || (!start && (q > topH - 0.3f || at.ContainsKey(r * cols + c) || !Wall(r, c, q))))
+                    continue;
                 mark[r * cols + c] = id;
-                region.Add(r * cols + c);
-                queue.Enqueue((r + 1, c, sr, sc, false)); queue.Enqueue((r - 1, c, sr, sc, false));
-                queue.Enqueue((r, c + 1, sr, sc, false)); queue.Enqueue((r, c - 1, sr, sc, false));
+                minR = Math.Min(minR, r); maxR = Math.Max(maxR, r); minC = Math.Min(minC, c); maxC = Math.Max(maxC, c);
+                queue.Enqueue((r + 1, c, sr, sc, topH, false)); queue.Enqueue((r - 1, c, sr, sc, topH, false));
+                queue.Enqueue((r, c + 1, sr, sc, topH, false)); queue.Enqueue((r, c - 1, sr, sc, topH, false));
             }
-            // Lines every 4 m (8 m far) each way, following the ground square by square.
+            if (maxR < 0)
+                continue;
+            // VERTICES (user 2026-12-14: plot points, then join them): along every 4 m (8 m far) row and column through
+            // the wall, a vertex every 4 m / 8 m plus both ends of each stretch (the rim at the top, the foot at the
+            // bottom), so a narrow wall still gets lines hanging from its rim. Then straight stretches merge into one line.
             int step = groups[g].NearSq * PathRules.Cell * PathRules.Cell <= NearM * NearM ? 2 : 4;
-            foreach (int i in region)
+            var run = new List<int>();
+            void Flush(bool alongRow)
             {
-                if (mesh.Count >= 2 * MeshMax)
-                    break;
-                int r = i / cols, c = i % cols;
-                Vector3D a = point(r, c, h[i] + 0.2f);
-                if (c % step == 0 && r + 1 < rows && mark[(r + 1) * cols + c] == id)
-                { mesh.Add(a); mesh.Add(point(r + 1, c, h[(r + 1) * cols + c] + 0.2f)); }
-                if (r % step == 0 && c + 1 < cols && mark[r * cols + c + 1] == id)
-                { mesh.Add(a); mesh.Add(point(r, c + 1, h[r * cols + c + 1] + 0.2f)); }
+                if (run.Count > 1)
+                    MergeInto(mesh, run, alongRow);
+                run.Clear();
+            }
+            for (int c = minC - minC % step; c <= maxC && mesh.Count < 2 * MeshMax; c += step)
+            {
+                for (int r = minR; r <= maxR + 1; r++)
+                {
+                    bool inside = r <= maxR && c >= 0 && mark[r * cols + c] == id;
+                    if (!inside) { if (run.Count == 1) run.Clear(); else if (run.Count > 1 && run[^1] != (r - 1) * cols + c) run.Add((r - 1) * cols + c); Flush(false); continue; }
+                    if (run.Count == 0 || r % step == 0) run.Add(r * cols + c);
+                }
+            }
+            for (int r = minR - minR % step; r <= maxR && mesh.Count < 2 * MeshMax; r += step)
+            {
+                for (int c = minC; c <= maxC + 1; c++)
+                {
+                    bool inside = c <= maxC && r >= 0 && mark[r * cols + c] == id;
+                    if (!inside) { if (run.Count == 1) run.Clear(); else if (run.Count > 1 && run[^1] != r * cols + c - 1) run.Add(r * cols + c - 1); Flush(true); continue; }
+                    if (run.Count == 0 || c % step == 0) run.Add(r * cols + c);
+                }
+            }
+        }
+
+        // One stretch of vertices (cells in order along a row or a column): greedy merge - a line goes as far as every
+        // vertex in between stays within 0.3 m (height) of it.
+        void MergeInto(List<Vector3D> into, List<int> v, bool alongRow)
+        {
+            float Pos(int i) => alongRow ? i % cols : i / cols;
+            int a = 0;
+            while (a < v.Count - 1 && into.Count < 2 * MeshMax)
+            {
+                int b = a + 1;
+                while (b + 1 < v.Count)
+                {
+                    int nb = b + 1;
+                    float pa = Pos(v[a]), pn = Pos(v[nb]), ha = h[v[a]], hn = h[v[nb]];
+                    bool straight = true;
+                    for (int k = a + 1; k < nb && straight; k++)
+                        straight = MathF.Abs(h[v[k]] - (ha + (hn - ha) * (Pos(v[k]) - pa) / (pn - pa))) <= 0.3f;
+                    if (!straight)
+                        break;
+                    b = nb;
+                }
+                into.Add(point(v[a] / cols, v[a] % cols, h[v[a]] + 0.2f));
+                into.Add(point(v[b] / cols, v[b] % cols, h[v[b]] + 0.2f));
+                a = b;
             }
         }
 
