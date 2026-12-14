@@ -171,6 +171,7 @@ internal static partial class WheelControl
         }
         k.BusyMs += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         NoteScanStep(System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
+        NotePiece(LagPiece.Rays, System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
         if (k.Index < n)
             return;
         k.Ship = null;   // scan done; the hazard search runs next, then a new cycle starts
@@ -203,6 +204,7 @@ internal static partial class WheelControl
         double ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         k.FindMs += ms;
         if (ms > k.FindMaxMs) k.FindMaxMs = ms;
+        NotePiece(LagPiece.Search, ms);
         if (k.FindRow < CircleN)
         {
             NoteScanStep(ms);
@@ -268,6 +270,7 @@ internal static partial class WheelControl
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         HazardDraw look = HazardShape.Build(k.H, CircleN, CircleN, edges, (r, c, u) => CirclePoint(k, r, c, u), k.Up, k.VehR, k.VehC, bigDrop, wallStepM);
         double shapeMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        NotePiece(LagPiece.Shape, shapeMs);
         edges.Sort((a, b) => Sq(a.Row - k.VehR, a.Col - k.VehC).CompareTo(Sq(b.Row - k.VehR, b.Col - k.VehC)));
         var kept = new List<PathRules.Hazard>();
         foreach (PathRules.Hazard z in edges)

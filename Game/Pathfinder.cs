@@ -354,6 +354,7 @@ internal static partial class WheelControl
         }
         job.BusyMs += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         NoteScanStep(System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
+        NotePiece(LagPiece.Rays, System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
         if (job.Index < n)
             return;
         if (job.Gen != Volatile.Read(ref _pathGen))
@@ -363,8 +364,13 @@ internal static partial class WheelControl
         }
         if (_clearAnnounced) { _clearAnnounced = false; _announced.Clear(); }
         _pathJob = null;
-        GapProbe(job, physics, scene, now);
+        long tg = System.Diagnostics.Stopwatch.GetTimestamp();
+        GapProbe(job, physics, scene, now);   // gap fill rays
+        NotePiece(LagPiece.Rays, System.Diagnostics.Stopwatch.GetElapsedTime(tg).TotalMilliseconds);
+        long tf = System.Diagnostics.Stopwatch.GetTimestamp();
+        _stripShapeMs = 0;
         FinishPath(job, wheelRadius, limits, now);
+        NotePiece(LagPiece.Route, System.Diagnostics.Stopwatch.GetElapsedTime(tf).TotalMilliseconds - _stripShapeMs);   // planning, without the shapes
         NoteScanStep(System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);   // the step that also plans
     }
 
@@ -794,12 +800,15 @@ internal static partial class WheelControl
         // Hazard look (user 2026-12-14, stage 1): joined red rim line with glow, mesh over the hazard ground,
         // a beacon only when the hazard is hidden from the vehicle. Replaces the 2 m rim strokes and the bars.
         Vector3 vd = (Vector3)(job.VehiclePos - job.Origin);
+        long tsh = System.Diagnostics.Stopwatch.GetTimestamp();
         int vehR = (int)MathF.Round(vd.Dot(job.Fwd) / PathRules.Cell), vehC = (int)MathF.Round(vd.Dot(job.Right) / PathRules.Cell) + job.StartCol;
         route = route with
         {
             Hazards = HazardShape.Build(job.H, PathCols, job.Rows, edges, (r, c, u) => CellPoint(job, r, c, u), job.Up, vehR, vehC, bigDrop, PathRules.Cell * MathF.Tan(0.6f * wallDeg * MathF.PI / 180f),
                 new HazardArea(job.Origin, job.Fwd, job.Right, job.StartCol, job.Rows, PathCols)),
         };
+        _stripShapeMs = System.Diagnostics.Stopwatch.GetElapsedTime(tsh).TotalMilliseconds;
+        NotePiece(LagPiece.Shape, _stripShapeMs);
         _route = route;
         _routeFar = job.Far;
         RememberHazards(job, edges, now);

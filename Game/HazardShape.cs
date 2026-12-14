@@ -328,7 +328,7 @@ internal static partial class WheelControl
         if (now - _loadLogMs >= 5000)
         {
             Log.Write($"Pathfinder LOAD: scan step max {_logScanMax:F1} ms; draw {avgMs:F2} ms avg / {_logDrawMax:F2} ms max per frame; "
-                + $"lines {avgLines} avg / {_logLinesMax} max (last frame: rim {_drawRim}, mesh {_drawMesh}, beacons {_drawBeacons}); {_drawFrames} frames/s.");
+                + $"lines {avgLines} avg / {_logLinesMax} max (last frame: rim {_drawRim}, mesh {_drawMesh}, beacons {_drawBeacons}); {_drawFrames} frames/s; {LagLogText()}.");
             _loadLogMs = now;
             _logScanMax = _logDrawMax = 0;
             _logLinesMax = 0;
