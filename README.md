@@ -20,19 +20,17 @@ Prefer starting from Steam? Add this to the game's Launch Options instead:
 
 ## Keys
 
-- [Num7] - Sherpa ON / OFF; in a new vehicle it sets the vehicle up - `sherpaToggle`
-- [Num5] - next steering mode of the vehicle you are driving (Sherpa ON) - `cycleSteering`
-- [Num6] - AWD AUTO / LOCK - `awd`
-- [Num8] - Gauge (Inclinometer) and Key Panel show / hide - `rollGauge`
-- [Num9] - Specs + metrics panel: LAGOMETER on top (frame, scan and draw time, and whether lag comes from Sherpa or the game), the vehicle's specs (tip angles, CAUTION angles, climb limit), Sherpa metrics - `infoPanel`
-- [Num1] - Pathfinder on / off - `pathfinder`
-- [Num2] - continue to the next stop - `routeContinue`
-- [Num0] - skip stop / cancel leaving - `routeSkip`
-- [Num3] - show/hide the route info card - `pathHelp`
-- [Num4] - minimap on / off; [Num+] / [Num-] zoom (250 m, 500 m, 1 km, 2 km) - `miniMap`, `mapZoomIn`, `mapZoomOut`
-- [Space] - brake (see below) - `spaceBrake`
-
-To rebind, create `keys.json` next to `SE2Drivetrain.dll`, e.g. `{"cycleSteering": "Keyboard::F6"}`.
+- [Num7] - Sherpa ON / OFF; in a new vehicle it sets the vehicle up
+- [Num5] - next steering mode of the vehicle you are driving (Sherpa ON)
+- [Num6] - AWD AUTO / LOCK
+- [Num8] - Gauge (Inclinometer) and Key Panel show / hide
+- [Num9] - Specs & Metrics panel (see below)
+- [Num1] - Pathfinder on / off
+- [Num2] - continue to the next stop
+- [Num0] - skip stop / cancel leaving
+- [Num3] - show/hide the route info card
+- [Num4] - minimap on / off; [Num+] / [Num-] zoom (250 m, 500 m, 1 km, 2 km)
+- [Space] - brake (see below)
 
 ## What it does
 
@@ -116,12 +114,26 @@ at most the forward flip angle (never over 35°), and side slopes at most 70 % o
 The long-range (dashed pale blue) plan uses 80 % of the climb limit, because its coarse grid can hide
 short steep bits. The limits assume firm ground; they don't know sand from rock.
 
+## Specs & Metrics [Num9]
+
+- **LAGOMETER** (top, for testing): a line graph of frame time, Pathfinder scan time and draw time. Its headline says
+  whether lag comes from Sherpa (and which part: ray scanning, route planning, hazard search, hazard shapes
+  or drawing) or from outside Sherpa (game / graphics).
+- **VEHICLE SPECS**: your own suspension stiffness, the tip limits (sideways, nose up, nose down), the
+  warning and assist angles, and the climb limit Pathfinder plans with.
+- **SHERPA DETECTED AND ACTIVATED - this session**: bars counting what Sherpa did this game session -
+  Safety (skids caught, tip saves), Hills (descents held, climbs helped), Traction (auto AWD on),
+  Navigation (hazards avoided, stops reached, km on route).
+- **WHAT IT LETS YOU DO, by steering mode**: per mode, climbs made / tried, steepest climb, incidents per
+  10 km, downhill control, stuck time and grip. A mode fills in after 50 m of driving in it.
+
 ## Known limits
 
 - Prototype: single player only unless stated otherwise. Has not been tested in Multiplayer at this time.
 - A new steering mode [Num5] takes effect with your next steering or throttle input.
 - [Num5] acts on the vehicle that last got driving input.
 - Trailers are not compatible because they are subgrids.
+- Wheel suspension is not modified from normal while [SPS] is active.
 - Vehicles can still flip forwards, backwards or sideways. Speed, terrain, turns, etc. still count!
 - Hills/crests taken too fast can launch the vehicle and potentially crash.
 - Pathfinder doesn't check belly clearance: a very wide or low vehicle can ground out on terrain and is not subject to special pathing.
