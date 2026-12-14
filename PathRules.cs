@@ -396,11 +396,13 @@ internal static class PathRules
     /// covered = cells with a building, vehicle, tree or rock standing on them (null = none known). The rays see
     /// the ground UNDER a grid, often dug or flattened lower (10th test: a building's base was flagged as a cliff),
     /// so an edge whose low side is covered is not a hazard - you would hit the obstacle first.
-    public static List<Hazard> FindHazards(float[] h, int cols, int rows, float bigDropM, float descendDeg, int max, List<Hazard>? allEdges = null, int maxHoleRow = 15, float bankDeg = 0f, bool[]? covered = null)
+    public static List<Hazard> FindHazards(float[] h, int cols, int rows, float bigDropM, float descendDeg, int max, List<Hazard>? allEdges = null, int maxHoleRow = 15, float bankDeg = 0f, bool[]? covered = null,
+        int rowFrom = 0, int rowTo = -1)   // a band of rows only (the 200 m circle spreads its search over steps)
     {
         var found = new List<Hazard>();
         ReadOnlySpan<(int Dr, int Dc)> dirs = stackalloc (int, int)[] { (1, 0), (0, -1), (0, 1), (-1, 0) };
-        for (int r = 0; r < rows; r++)
+        int rowEnd = rowTo < 0 ? rows : Math.Min(rowTo, rows);
+        for (int r = Math.Max(0, rowFrom); r < rowEnd; r++)
             for (int c = 0; c < cols; c++)
             {
                 float h0 = h[r * cols + c];

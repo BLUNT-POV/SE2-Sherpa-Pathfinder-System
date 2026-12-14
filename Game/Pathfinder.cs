@@ -26,8 +26,8 @@ namespace SE2Drivetrain.Game;
 /// <summary>Pathfinder route, published by the server step, drawn by the client (immutable).</summary>
 internal sealed record PathRoute(Vector3D[] Points, bool[] Hard, long AtMs, PathMarker[] Markers, string Vehicle = "")
 {
-    /// <summary>Red rim around holes / drops / cliffs: pairs of world points (start, end).</summary>
-    public Vector3D[] Rim { get; init; } = Array.Empty<Vector3D>();
+    /// <summary>Hazard look (rim line, mesh, beacons) of this survey: HazardShape.cs.</summary>
+    public HazardDraw Hazards { get; init; } = HazardDraw.Empty;
 }
 
 /// <summary>A hazard warning in the world: at the edge, facing the hazard (Toward), Hole or drop.</summary>
@@ -353,6 +353,7 @@ internal static partial class WheelControl
                 break;
         }
         job.BusyMs += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        NoteScanStep(System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
         if (job.Index < n)
             return;
         if (job.Gen != Volatile.Read(ref _pathGen))
@@ -364,6 +365,7 @@ internal static partial class WheelControl
         _pathJob = null;
         GapProbe(job, physics, scene, now);
         FinishPath(job, wheelRadius, limits, now);
+        NoteScanStep(System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);   // the step that also plans
     }
 
     private static long _gapLogMs;
@@ -789,20 +791,15 @@ internal static partial class WheelControl
         route = route == null
             ? new PathRoute(Array.Empty<Vector3D>(), Array.Empty<bool>(), now, markers.ToArray(), job.Vehicle)
             : route with { Markers = markers.ToArray() };
-        // Red rim (user 2026-12-06: "plot a red line around a hole or drop, cliff"): a 2 m stroke along
-        // the edge at every edge cell; neighbouring cells join into a line around it.
-        var rim = new List<Vector3D>();
-        foreach (PathRules.Hazard z in edges)
+        // Hazard look (user 2026-12-14, stage 1): joined red rim line with glow, mesh over the hazard ground,
+        // a beacon only when the hazard is hidden from the vehicle. Replaces the 2 m rim strokes and the bars.
+        Vector3 vd = (Vector3)(job.VehiclePos - job.Origin);
+        int vehR = (int)MathF.Round(vd.Dot(job.Fwd) / PathRules.Cell), vehC = (int)MathF.Round(vd.Dot(job.Right) / PathRules.Cell) + job.StartCol;
+        route = route with
         {
-            if (rim.Count >= 800)
-                break;
-            Vector3 toward = Vector3.Normalize(job.Fwd * z.DirRow + job.Right * z.DirCol);
-            Vector3 along = Vector3.Cross(toward, job.Up);
-            Vector3D edge = CellPoint(job, z.Row, z.Col, job.H[z.Row * PathCols + z.Col] + 0.3f) + (Vector3D)(toward * (PathRules.Cell / 2));
-            rim.Add(edge - (Vector3D)(along * (PathRules.Cell / 2 + 0.1f)));
-            rim.Add(edge + (Vector3D)(along * (PathRules.Cell / 2 + 0.1f)));
-        }
-        route = route with { Rim = rim.ToArray() };
+            Hazards = HazardShape.Build(job.H, PathCols, job.Rows, edges, (r, c, u) => CellPoint(job, r, c, u), job.Up, vehR, vehC, bigDrop,
+                new HazardArea(job.Origin, job.Fwd, job.Right, job.StartCol, job.Rows, PathCols)),
+        };
         _route = route;
         _routeFar = job.Far;
         RememberHazards(job, edges, now);
@@ -890,9 +887,17 @@ internal static partial class WheelControl
     {
         if (!_pathOn || _seatedVehicle == null || _tagWasOn == false)   // unpowered: Key Panel reads OFF, draw nothing
             return;
+        long drawT0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        _drawLines = _drawRim = _drawMesh = _drawBeacons = 0;
+        try { PathDraw(__instance); }
+        finally { NoteDraw(System.Diagnostics.Stopwatch.GetElapsedTime(drawT0).TotalMilliseconds, _drawLines); }
+    }
+
+    private static void PathDraw(UI3DSessionComponent __instance)
+    {
         PathRoute? route = _route;
         bool routeLive = route != null && Environment.TickCount64 - route.AtMs <= 2000;
-        DrawCircleMarkers(__instance, routeLive ? route!.Markers : null);   // 200 m circle bars, with or without a route
+        DrawCircleMarkers(__instance, routeLive ? route!.Hazards.Area : null);   // 200 m circle hazards, with or without a route
         if (!routeLive)
             return;
         for (int i = 1; i < route.Points.Length; i++)
@@ -900,6 +905,7 @@ internal static partial class WheelControl
             bool hard = route.Hard[i];
             __instance.DrawLine(route.Points[i - 1], hard ? PathYellowGlow : PathGreenGlow, route.Points[i], hard ? PathYellowGlow : PathGreenGlow, 12f);
             __instance.DrawLine(route.Points[i - 1], hard ? PathYellow : PathGreen, route.Points[i], hard ? PathYellow : PathGreen, 4f);
+            _drawLines += 2;
         }
         // The long route beyond the near line (thin yellow = height-map plan, not yet surveyed) and a beacon
         // at the destination.
@@ -913,7 +919,7 @@ internal static partial class WheelControl
             // back. Drawing is cheap (one line per 15 m cell, at most ~550 for 8 km); past ~1.1 km a thinner dash.
             for (int i = startAt + 1; i < fr.Points.Length; i++)
                 if (((i - startAt) / 2) % 2 == 0)
-                    __instance.DrawLine(fr.Points[i - 1], FarUnscanned, fr.Points[i], FarUnscanned, i - startAt <= 75 ? 3f : 2f);
+                { __instance.DrawLine(fr.Points[i - 1], FarUnscanned, fr.Points[i], FarUnscanned, i - startAt <= 75 ? 3f : 2f); _drawLines++; }
             Vector3D up = target.Position - fr.Centre;
             up.Normalize();
             if (fr.Blocked)
@@ -932,18 +938,13 @@ internal static partial class WheelControl
                 __instance.DrawLine(stop.Position, TargetCyan, stop.Position + sUp * 35.0, TargetCyan, 3f, UI3DSessionComponent.DepthBehavior.Both);
             }
         }
-        for (int i = 0; i + 1 < route.Rim.Length; i += 2)
-        {
-            __instance.DrawLine(route.Rim[i], RimGlow, route.Rim[i + 1], RimGlow, 14f);
-            __instance.DrawLine(route.Rim[i], RimRed, route.Rim[i + 1], RimRed, 5f);
-        }
-        foreach (PathMarker m in route.Markers)
-            DrawBarrier(__instance, m);
+        // No bars on posts (user 2026-12-14: start with NONE; DrawBarrier is kept in case the rim alone doesn't read).
+        DrawHazards(__instance, route.Hazards, null);
         DrawEdgeArrow(__instance, route);   // own feature: off screen -> an arrow at the edge
         if (route.Points.Length > 1)
             FirstFire("path-draw", $"Pathfinder line drawn ({route.Points.Length} points).");
-        if (route.Markers.Length > 0)
-            FirstFire("path-hazard-draw", $"Pathfinder hazard bars drawn ({route.Markers.Length}).");
+        if (route.Hazards.Rim.Length > 0)
+            FirstFire("path-hazard-draw", $"Pathfinder hazard rim drawn ({route.Hazards.Rim.Length / 2} segments, mesh {route.Hazards.Mesh.Length / 2}, beacons {route.Hazards.Beacons.Length}).");
     }
 
     /// <summary>

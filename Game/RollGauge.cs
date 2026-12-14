@@ -321,7 +321,8 @@ internal static partial class WheelControl
                 Log.Write("Anti-roll gauge: game screen not ready, press the key again.");
                 return;
             }
-            if (_gaugeOn || _specOn || _helpOn || _chartOn || _mapOn)
+            // Seated, the timer keeps running with every panel hidden: the "Key Panel: show" hint needs it (user 2026-12-14).
+            if (_gaugeOn || _specOn || _helpOn || _chartOn || _mapOn || (_gaugePanel != null && _seatedVehicle != null))
                 _gaugeTimer!.Start();
             else
                 _gaugeTimer?.Stop();
@@ -456,7 +457,7 @@ internal static partial class WheelControl
                 ShowOffLine(bothOff && !TerminalOpen());
                 return;
             }
-            ShowOffLine(false);
+            ShowOffLine(false, keysHint: !_gaugeOn);
             SetPanelsVisible(_gaugeOn && !sherpaOff, false, _helpOn);
             if (sherpaOff && _keysPanel != null)
                 _keysPanel.IsVisible = _gaugeOn;
@@ -619,21 +620,30 @@ internal static partial class WheelControl
     }
 
     /// <summary>Sherpa OFF (user 2026-12-12): dial, keys, specs, metrics and banners hidden; one small line, right edge.</summary>
-    private static void ShowOffLine(bool show)
+    /// keysHint (user 2026-12-14): the Key Panel hidden with its key - the one key that brings it back stays shown,
+    /// in the same place, like the Num7 / Num1 OFF line.
+    private static void ShowOffLine(bool show, bool keysHint = false)
     {
         if (_offPanel == null || _offStack == null)
             return;
-        _offPanel.IsVisible = show;
-        if (!show || _offPanel.Parent is not Visual parent)
+        _offPanel.IsVisible = show || keysHint;
+        if (!_offPanel.IsVisible || _offPanel.Parent is not Visual parent)
             return;
         // Stacked, with the same key caps as the Key Panel (user 12-12).
         string sk = PluginKeys.Label("sherpaToggle", "Keyboard::Numpad7"), pk = PluginKeys.Label("pathfinder", "Keyboard::Numpad1");
-        if (_offShown != sk + pk)
+        string gk = PluginKeys.Label("rollGauge", "Keyboard::Numpad8");
+        string want = show ? sk + pk : "hint" + gk;
+        if (_offShown != want)
         {
-            _offShown = sk + pk;
+            _offShown = want;
             _offStack.Children.Clear();
-            _offStack.Children.Add(KeyRow(sk, "Sherpa: OFF"));
-            _offStack.Children.Add(KeyRow(pk, "Pathfinder: OFF"));
+            if (show)
+            {
+                _offStack.Children.Add(KeyRow(sk, "Sherpa: OFF"));
+                _offStack.Children.Add(KeyRow(pk, "Pathfinder: OFF"));
+            }
+            else
+                _offStack.Children.Add(KeyRow(gk, "Key Panel: show"));
         }
         Size screen = parent.Bounds.Size;
         _offPanel.Measure(Size.Infinity);

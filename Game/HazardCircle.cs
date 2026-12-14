@@ -29,7 +29,9 @@ namespace SE2Drivetrain.Game;
 /// gets bars too. 2 m squares on a 201 x 201 grid. Within 80 m: straight-down probes (re-probed every cycle; a miss
 /// = ground not loaded -> height map). 80-200 m: planet height map only, computed once and kept. The grid moves in
 /// whole squares when the vehicle is 20 m from its centre; only uncovered squares are read. Own budget per step.
-/// Same hazard rules, bars and CAUTION notices as the strip. Advisory only; does not feed long-route re-plans.
+/// After the scan the hazard search runs 8 rows at a time over several steps (user 2026-12-14: it took 4-7 ms in one).
+/// Same hazard rules, look (HazardShape: rim, mesh, beacon when hidden) and CAUTION notices as the strip.
+/// Advisory only; does not feed long-route re-plans.
 /// </summary>
 internal static partial class WheelControl
 {
@@ -60,9 +62,13 @@ internal static partial class WheelControl
         public int Probed, Mapped, Empty, Steps;
         public double BusyMs;
         public long CycleStartMs;
+        // the hazard search after the scan, in row bands over several steps (-1 = not searching)
+        public int FindRow = -1, FindSteps;
+        public List<PathRules.Hazard> FindEdges = new();
+        public double FindMs, FindMaxMs;
     }
 
-    private sealed record CircleMarkers(PathMarker[] Markers, long AtMs);
+    private sealed record CircleMarkers(PathMarker[] Markers, HazardDraw Draw, long AtMs);
 
     private static Circle? _circle;
     private static volatile CircleMarkers? _circleMarkers;
@@ -97,6 +103,11 @@ internal static partial class WheelControl
             if (k.Planet != null)
                 k.PlanetCentre = k.Planet.Data.GetWorldTransform().Position;
             _circle = k;
+        }
+        if (k.FindRow >= 0)
+        {   // the scan is done: search it for hazards, a band of rows at a time (user 2026-12-14: LAG)
+            CircleFindStep(k, ground, forward, skyUp, wheelRadius, limits, now);
+            return;
         }
         if (k.Ship == null)
         {   // a new cycle: move the grid if the vehicle left the middle, then scan from the vehicle's square
@@ -159,10 +170,47 @@ internal static partial class WheelControl
                 break;
         }
         k.BusyMs += System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        NoteScanStep(System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
         if (k.Index < n)
             return;
-        k.Ship = null;   // cycle done; the next step starts a new one
-        CircleHazards(k, ground, forward, skyUp, wheelRadius, limits, now);
+        k.Ship = null;   // scan done; the hazard search runs next, then a new cycle starts
+        k.FindRow = 0;
+        k.FindEdges = new List<PathRules.Hazard>();
+        k.FindMs = k.FindMaxMs = 0;
+        k.FindSteps = 0;
+    }
+
+    /// <summary>Hazard search on the finished scan, 8 rows at a time within the circle's step budget; the last step builds the look.</summary>
+    private static void CircleFindStep(Circle k, Vector3D ground, Vector3 forward, Vector3 skyUp, float wheelRadius, VehicleLimits limits, long now)
+    {
+        long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        float descend = Math.Min(limits.NoseDown, 35f);
+        float dropM = Math.Max(1.5f, 1.5f * wheelRadius);
+        float bigDrop = Math.Max(4f, 3f * dropM);
+        float wallDeg = Math.Min(75f, Math.Max(descend + 15f, 0.9f * limits.NoseDown));
+        k.FindSteps++;
+        while (k.FindRow < CircleN)
+        {
+            int to = Math.Min(CircleN, k.FindRow + 8);
+            // maxHoleRow -1: a gap is never called a hole here (gaps are filled from the height map; a leftover gap
+            // is unknown ground). Holes are found by their walls.
+            PathRules.FindHazards(k.H, CircleN, CircleN, bigDrop, wallDeg, 1, k.FindEdges, maxHoleRow: -1,
+                bankDeg: 0.9f * Math.Min(limits.Left, limits.Right), covered: k.Cov, rowFrom: k.FindRow, rowTo: to);
+            k.FindRow = to;
+            if (System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds > CircleBudgetMs)
+                break;
+        }
+        double ms = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+        k.FindMs += ms;
+        if (ms > k.FindMaxMs) k.FindMaxMs = ms;
+        if (k.FindRow < CircleN)
+        {
+            NoteScanStep(ms);
+            return;
+        }
+        k.FindRow = -1;   // the next step starts a new scan cycle
+        CircleHazards(k, k.FindEdges, bigDrop, ground, forward, skyUp, now);
+        NoteScanStep(System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
     }
 
     /// <summary>
@@ -214,19 +262,12 @@ internal static partial class WheelControl
         k.Origin += (Vector3D)(k.Fwd * (sr * PathRules.Cell) + k.Right * (sc * PathRules.Cell));
     }
 
-    /// <summary>Hazards on the whole circle: the strip's rules; bars nearest the vehicle first; CAUTION like the strip.</summary>
-    private static void CircleHazards(Circle k, Vector3D ground, Vector3 forward, Vector3 skyUp, float wheelRadius, VehicleLimits limits, long now)
+    /// <summary>Hazards on the whole circle (edges from CircleFindStep): rim / mesh / beacons; CAUTION like the strip.</summary>
+    private static void CircleHazards(Circle k, List<PathRules.Hazard> edges, float bigDrop, Vector3D ground, Vector3 forward, Vector3 skyUp, long now)
     {
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        float descend = Math.Min(limits.NoseDown, 35f);
-        float dropM = Math.Max(1.5f, 1.5f * wheelRadius);
-        float bigDrop = Math.Max(4f, 3f * dropM);
-        float wallDeg = Math.Min(75f, Math.Max(descend + 15f, 0.9f * limits.NoseDown));
-        var edges = new List<PathRules.Hazard>();
-        // maxHoleRow -1: a gap is never called a hole here (gaps are filled from the height map; a leftover gap
-        // is unknown ground). Holes are found by their walls.
-        PathRules.FindHazards(k.H, CircleN, CircleN, bigDrop, wallDeg, 1, edges, maxHoleRow: -1,
-            bankDeg: 0.9f * Math.Min(limits.Left, limits.Right), covered: k.Cov);
+        HazardDraw look = HazardShape.Build(k.H, CircleN, CircleN, edges, (r, c, u) => CirclePoint(k, r, c, u), k.Up, k.VehR, k.VehC, bigDrop);
+        double shapeMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         edges.Sort((a, b) => Sq(a.Row - k.VehR, a.Col - k.VehC).CompareTo(Sq(b.Row - k.VehR, b.Col - k.VehC)));
         var kept = new List<PathRules.Hazard>();
         foreach (PathRules.Hazard z in edges)
@@ -259,7 +300,7 @@ internal static partial class WheelControl
                 caution = $"CAUTION   {z.Kind} ahead, {aheadM:F0} m";
             }
         }
-        _circleMarkers = new CircleMarkers(markers.ToArray(), now);
+        _circleMarkers = new CircleMarkers(markers.ToArray(), look, now);
         if (caution != null)
         {
             Log.Write($"Pathfinder (circle): {caution}");
@@ -287,27 +328,23 @@ internal static partial class WheelControl
                     check = $", map vs probe {diffs.Min():F1}..{diffs.Max():F1} m at {diffs.Count} squares";
             }
             Log.Write($"Pathfinder CIRCLE '{k.Vehicle}': squares probed {probe} / map {map} / nothing {none} (this cycle probed {k.Probed}, mapped {k.Mapped}), "
-                + $"{k.BusyMs:F1} ms over {k.Steps} steps ({now - k.CycleStartMs} ms), hazards {edges.Count} edge squares -> {markers.Count} bars"
+                + $"{k.BusyMs:F1} ms over {k.Steps} steps ({now - k.CycleStartMs} ms), hazards {edges.Count} edge squares -> {markers.Count} hazards"
                 + (float.IsNaN(nearest) ? "" : $" (nearest {nearest:F0} m)")
-                + $", find {System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds:F1} ms{check}.");
+                + $", find {k.FindMs:F1} ms over {k.FindSteps} steps (max step {k.FindMaxMs:F1} ms), shape {shapeMs:F1} ms "
+                + $"(rim {look.Rim.Length / 2}, mesh {look.Mesh.Length / 2}, beacons {look.Beacons.Length}){check}.");
         }
     }
 
     private static int Sq(int a, int b) => a * a + b * b;
 
-    /// <summary>Client: circle bars (kept 5 s), skipping any within 10 m of a strip bar (drawn already).</summary>
-    private static void DrawCircleMarkers(Keen.Game2.Client.GameSystems.UI3D.UI3DSessionComponent ui, PathMarker[]? stripMarkers)
+    /// <summary>Client: circle hazard look (kept 5 s), skipping what lies inside the strip's survey (drawn by the strip).</summary>
+    private static void DrawCircleMarkers(Keen.Game2.Client.GameSystems.UI3D.UI3DSessionComponent ui, HazardArea? strip)
     {
         CircleMarkers? cm = _circleMarkers;
         if (cm == null || Environment.TickCount64 - cm.AtMs > 5000)
             return;
-        foreach (PathMarker m in cm.Markers)
-        {
-            if (stripMarkers != null && stripMarkers.Any(s => (s.Pos - m.Pos).LengthSquared() < 10.0 * 10.0))
-                continue;
-            DrawBarrier(ui, m);
-        }
-        if (cm.Markers.Length > 0)
-            FirstFire("circle-hazard-draw", $"Pathfinder circle hazard bars drawn ({cm.Markers.Length}).");
+        DrawHazards(ui, cm.Draw, strip);
+        if (cm.Draw.Rim.Length > 0)
+            FirstFire("circle-hazard-draw", $"Pathfinder circle hazard rim drawn ({cm.Draw.Rim.Length / 2} segments, mesh {cm.Draw.Mesh.Length / 2}, beacons {cm.Draw.Beacons.Length}).");
     }
 }
