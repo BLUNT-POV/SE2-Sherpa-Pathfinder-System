@@ -40,6 +40,8 @@ In game: load a world, sit in a wheeled vehicle's seat and press [Num7] to set i
 - [Num4] - minimap on / off; [Num+] / [Num-] zoom (250 m, 500 m, 1 km, 2 km)
 - [Space] - brake (see below)
 
+![The Key Panel with Sherpa and Pathfinder ON](docs/key-panel.png)
+
 ### Sherpa (drivetrain)
 
 *Drivetrain overhaul for Space Engineers 2.*
