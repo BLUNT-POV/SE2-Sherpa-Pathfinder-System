@@ -56,6 +56,7 @@ internal static partial class WheelControl
             return;
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         RunAntiRoll(server, now);
+        Hooks.BrakeLights.Run(() => StepBrakeLights(server, now));   // any wheeled vehicle, set up or not
         // Measure-only ray scanner (own ~3 ms budget, not counted in the anti-roll cost below).
         long scanStarted = System.Diagnostics.Stopwatch.GetTimestamp();
         try { StepScans(server); }
@@ -155,6 +156,7 @@ internal static partial class WheelControl
     private static long _tagScanMs;
     /// <summary>Sherpa On pressed in a stock vehicle (client); the next server check tags its cockpit.</summary>
     private static volatile bool _tagRequested;
+    private static volatile string _tagHow = "Sherpa On pressed";   // which key asked for the setup
 
     /// <summary>
     /// Setup without hidden name tags (user 2026-12-09): seated in a stock vehicle, power off then on
@@ -205,7 +207,7 @@ internal static partial class WheelControl
         if (seated.SetUp || !asked)
             return;
         _tagRequested = false;
-        string how = "Sherpa On pressed";
+        string how = _tagHow;
 
         // Tag the cockpit / seat nearest to where the driver sits.
         FunctionalBlockComponent? seat = null;
@@ -245,7 +247,7 @@ internal static partial class WheelControl
             serverCopy.Loaded = false;
         _seatScanMs = 0;
         Log.Write($"Auto setup: {how} on '{seated.Name}' - cockpit '{old}' tagged {tag}; vehicle is set up.");
-        Toast($"Sherpa: '{seated.Name}' set up (cockpit tagged {tag})", 4);
+        Toast($"'{seated.Name}' set up (cockpit tagged {tag})", 4);
     }
 
     /// <summary>

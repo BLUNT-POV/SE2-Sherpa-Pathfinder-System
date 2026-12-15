@@ -15,7 +15,7 @@ namespace SE2Drivetrain.Game;
 /// Route minimap, step 1 (Numpad4; design settled 2026-12-13, PARKED-IDEAS "Mini map overview of the route"):
 /// a GPS-style box top-right, heading-up, the vehicle arrow a quarter up from the bottom. Shows the driven ground
 /// (grey), the route ahead in the 3D line's difficulty colours (green / orange, thin orange = long plan), the next
-/// destination and later GPS stops (cyan) and known hazards (red). Num+ / Num- zoom 250 m - 2 km across the box.
+/// destination and later GPS stops (cyan) and hazards (red outlines within 200 m, dots further off; dashed amber = difficult climb). Num+ / Num- zoom 250 m - 2 km across the box.
 /// Information only. Only with Pathfinder ON; hidden while the map / terminal is open.
 /// Step 2 (not here): off-route dashed line + edge marker, merging close stops / hazards at far zoom.
 /// </summary>
@@ -51,7 +51,7 @@ internal static partial class WheelControl
     private static Border? _mapPanel;
     private static Canvas? _mapCanvas;
     private static TextBlock? _mapZoomText;
-    private static IBrush? _mapGreen, _mapOrange, _mapGrey, _mapCyan, _mapRed, _mapWhite, _mapShadow;
+    private static IBrush? _mapGreen, _mapOrange, _mapGrey, _mapCyan, _mapRed, _mapAmber, _mapWhite, _mapShadow;
 
     /// <summary>Server step (PathStep): where the vehicle is and which way it faces; grows the driven trail.</summary>
     private static void MiniMapPose(string vehicle, Vector3D ground, Vector3 fwd, Vector3 up, long now)
@@ -125,6 +125,7 @@ internal static partial class WheelControl
         _mapGrey = new SolidColorBrush(Color.FromRgb(140, 140, 140));
         _mapCyan = new SolidColorBrush(Color.FromRgb(80, 220, 255));
         _mapRed = new SolidColorBrush(Color.FromRgb(230, 30, 25));
+        _mapAmber = new SolidColorBrush(Color.FromRgb(255, 170, 0));
         _mapWhite = new SolidColorBrush(Color.FromRgb(255, 255, 255));
         _mapShadow = new SolidColorBrush(Color.FromArgb(220, 10, 10, 10));
         _mapCanvas = new Canvas { Width = MapW, Height = MapH, ClipToBounds = true };
@@ -195,6 +196,25 @@ internal static partial class WheelControl
             }
             Line(run, brush, width);
         }
+        // Pairs of world points = separate strokes of one shape.
+        void Pairs(Vector3D[] world, IBrush brush, double width)
+        {
+            var shape = new StreamGeometry();
+            bool any = false;
+            using (StreamGeometryContext g = shape.Open())
+                for (int i = 0; i + 1 < world.Length; i += 2)
+                {
+                    Point a = P(world[i]), b = P(world[i + 1]);
+                    if (!Near(a) || !Near(b))
+                        continue;
+                    g.BeginFigure(a, false);
+                    g.LineTo(b);
+                    g.EndFigure(false);
+                    any = true;
+                }
+            if (any)
+                c.Children.Add(new Avalonia.Controls.Shapes.Path { Data = shape, Stroke = brush, StrokeThickness = width, StrokeLineCap = PenLineCap.Round });
+        }
         void Dot(Vector3D w, double r, IBrush fill)
         {
             Point p = P(w);
@@ -208,6 +228,16 @@ internal static partial class WheelControl
 
         // 1. Ground already driven: grey.
         Path(_trailSnap, 0, _mapGrey!, 3);
+
+        // Hazards within 200 m as OUTLINES (user 2026-12-15): the world's own lines from the circle scan - red = edges and the
+        // foot of rocks, dashed amber = difficult climbs. Under the route. Each colour is one shape, so it stays cheap.
+        CircleMarkers? cm = _circleMarkers;
+        bool circle = cm != null && Environment.TickCount64 - cm.AtMs <= 5000;
+        if (circle)
+        {
+            Pairs(cm!.Draw.Steep, _mapAmber!, 1.5);
+            Pairs(cm.Draw.Rim, _mapRed!, 2);
+        }
 
         // 2. Long route ahead (thin orange), from the point nearest the vehicle on.
         PathTarget? target = _target;
@@ -236,9 +266,10 @@ internal static partial class WheelControl
             Line(run, hard ? _mapOrange! : _mapGreen!, 4);
         }
 
-        // 4. Hazards (red), later GPS stops (small cyan), next destination (cyan).
+        // 4. Hazards passed earlier, outside the circle (red dots), later GPS stops (small cyan), next destination (cyan).
         foreach (Vector3D h in _hazardSnap)
-            Dot(h, 3, _mapRed!);
+            if (!circle || (h - pose.Ground).LengthSquared() > (CircleR - 10.0) * (CircleR - 10.0))
+                Dot(h, 3, _mapRed!);
         foreach (PathTarget stop in _nextStops)
             Dot(stop.Position, 4, _mapCyan!);
         if (target != null)

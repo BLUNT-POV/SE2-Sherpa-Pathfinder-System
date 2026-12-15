@@ -30,7 +30,7 @@ namespace SE2Drivetrain.Game;
 /// = ground not loaded -> height map). 80-200 m: planet height map only, computed once and kept. The grid moves in
 /// whole squares when the vehicle is 20 m from its centre; only uncovered squares are read. Own budget per step.
 /// After the scan the hazard search runs 8 rows at a time over several steps (user 2026-12-14: it took 4-7 ms in one).
-/// Same hazard rules, look (HazardShape: rim, mesh, beacon when hidden) and CAUTION notices as the strip.
+/// Same hazard rules, look (HazardShape: rim, net, guard rail) and CAUTION notices as the strip.
 /// Advisory only; does not feed long-route re-plans.
 /// </summary>
 internal static partial class WheelControl
@@ -74,7 +74,7 @@ internal static partial class WheelControl
     private static volatile CircleMarkers? _circleMarkers;
     private static long _circleLogMs;
 
-    private static void ClearCircle() { _circle = null; _circleMarkers = null; }
+    private static void ClearCircle() { _circle = null; _circleMarkers = null; _cautionCircle = Array.Empty<CautionSpot>(); }
 
     private static Vector3D CirclePoint(Circle k, float r, float c, float up)
         => k.Origin + (Vector3D)(k.Fwd * ((r - CircleMid) * PathRules.Cell) + k.Right * ((c - CircleMid) * PathRules.Cell) + k.Up * up);
@@ -211,7 +211,7 @@ internal static partial class WheelControl
             return;
         }
         k.FindRow = -1;   // the next step starts a new scan cycle
-        CircleHazards(k, k.FindEdges, bigDrop, PathRules.Cell * MathF.Tan(0.6f * wallDeg * MathF.PI / 180f), ground, forward, skyUp, now);
+        CircleHazards(k, k.FindEdges, bigDrop, PathRules.Cell * MathF.Tan(0.6f * wallDeg * MathF.PI / 180f), ground, forward, skyUp, now, limits.NoseUp);
         NoteScanStep(System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
     }
 
@@ -264,11 +264,14 @@ internal static partial class WheelControl
         k.Origin += (Vector3D)(k.Fwd * (sr * PathRules.Cell) + k.Right * (sc * PathRules.Cell));
     }
 
-    /// <summary>Hazards on the whole circle (edges from CircleFindStep): rim / mesh / beacons; CAUTION like the strip.</summary>
-    private static void CircleHazards(Circle k, List<PathRules.Hazard> edges, float bigDrop, float wallStepM, Vector3D ground, Vector3 forward, Vector3 skyUp, long now)
+    /// <summary>Hazards on the whole circle (edges from CircleFindStep): rim / net / guard rail; CAUTION like the strip.</summary>
+    private static void CircleHazards(Circle k, List<PathRules.Hazard> edges, float bigDrop, float wallStepM, Vector3D ground, Vector3 forward, Vector3 skyUp, long now, float noseUp)
     {
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        HazardDraw look = HazardShape.Build(k.H, CircleN, CircleN, edges, (r, c, u) => CirclePoint(k, r, c, u), k.Up, k.VehR, k.VehC, bigDrop, wallStepM);
+        HazardDraw look = HazardShape.Build(k.H, CircleN, CircleN, edges, (r, c, u) => CirclePoint(k, r, c, u), k.Up, k.VehR, k.VehC, bigDrop, wallStepM, known: _circleMarkers?.Draw.Rocks);
+        string rockNote = HazardShape.RockNote;
+        float climbDeg = ClimbLimitOf(k.Vehicle, noseUp);
+        look = look with { Steep = SteepSlope.Outline(k.H, CircleN, CircleN, edges, look.Rocks, k.Cov, climbDeg, (r, c, u) => CirclePoint(k, r, c, u), k.VehR, k.VehC) };
         double shapeMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         NotePiece(LagPiece.Shape, shapeMs);
         edges.Sort((a, b) => Sq(a.Row - k.VehR, a.Col - k.VehC).CompareTo(Sq(b.Row - k.VehR, b.Col - k.VehC)));
@@ -284,7 +287,6 @@ internal static partial class WheelControl
         Vector3 vfwd = forward - skyUp * forward.Dot(skyUp);
         vfwd = vfwd.LengthSquared() > 0.01f ? Vector3.Normalize(vfwd) : k.Fwd;
         var markers = new List<PathMarker>();
-        string? caution = null;
         float nearest = float.NaN;
         foreach (PathRules.Hazard z in kept)
         {
@@ -294,21 +296,10 @@ internal static partial class WheelControl
             Vector3 rel = (Vector3)(pos - ground);
             float aheadM = rel.Dot(vfwd), sideM = MathF.Abs(rel.Dot(Vector3.Cross(vfwd, skyUp)));
             if (float.IsNaN(nearest)) nearest = MathF.Sqrt(aheadM * aheadM + sideM * sideM);
-            // Same CAUTION rule and the same "already announced" list as the strip: never two notices for one hazard.
-            if (caution == null && aheadM > 5f && aheadM < 80f && sideM < 8f
-                && !_announced.Any(a => (a.Pos - pos).LengthSquared() < 25.0 * 25.0 && now - a.Ms < 60000))
-            {
-                _announced.RemoveAll(a => now - a.Ms > 60000);
-                _announced.Add((pos, now));
-                caution = $"CAUTION   {z.Kind} ahead, {aheadM:F0} m";
-            }
         }
         _circleMarkers = new CircleMarkers(markers.ToArray(), look, now);
-        if (caution != null)
-        {
-            Log.Write($"Pathfinder (circle): {caution}");
-            Toast(caution, 4);
-        }
+        // CAUTION: CautionRule.cs, from every edge square.
+        _cautionCircle = edges.Select(z => Spot(CirclePoint(k, z.Row, z.Col, k.H[z.Row * CircleN + z.Col]), z.Kind, look.Rocks)).ToArray();
         if (now - _circleLogMs > 5000)
         {
             _circleLogMs = now;
@@ -334,11 +325,15 @@ internal static partial class WheelControl
                 + $"{k.BusyMs:F1} ms over {k.Steps} steps ({now - k.CycleStartMs} ms), hazards {edges.Count} edge squares -> {markers.Count} hazards"
                 + (float.IsNaN(nearest) ? "" : $" (nearest {nearest:F0} m)")
                 + $", find {k.FindMs:F1} ms over {k.FindSteps} steps (max step {k.FindMaxMs:F1} ms), shape {shapeMs:F1} ms "
-                + $"(rim {look.Rim.Length / 2}, mesh {look.Mesh.Length / 2}, beacons {look.Beacons.Length}){check}.");
+                + $"(rim {look.Rim.Length / 2}, mesh {look.Mesh.Length / 2}, rail {look.Rail.Length / 2}, difficult climb {look.Steep.Length / 2} dashes over {climbDeg:F0} deg){check}; rocks: {(rockNote.Length > 0 ? rockNote : "none")}");
         }
     }
 
     private static int Sq(int a, int b) => a * a + b * b;
+
+    /// <summary>The rocks the circle draws now (the strip leaves those to it).</summary>
+    private static HazardRock[]? CircleRocks()
+        => _circleMarkers is { } cm && Environment.TickCount64 - cm.AtMs <= 5000 ? cm.Draw.Rocks : null;
 
     /// <summary>Client: circle hazard look (kept 5 s), skipping what lies inside the strip's survey (drawn by the strip).</summary>
     private static void DrawCircleMarkers(Keen.Game2.Client.GameSystems.UI3D.UI3DSessionComponent ui, HazardArea? strip)
@@ -348,6 +343,6 @@ internal static partial class WheelControl
             return;
         DrawHazards(ui, cm.Draw, strip);
         if (cm.Draw.Rim.Length > 0)
-            FirstFire("circle-hazard-draw", $"Pathfinder circle hazard rim drawn ({cm.Draw.Rim.Length / 2} segments, mesh {cm.Draw.Mesh.Length / 2}, beacons {cm.Draw.Beacons.Length}).");
+            FirstFire("circle-hazard-draw", $"Pathfinder circle hazard rim drawn ({cm.Draw.Rim.Length / 2} segments, mesh {cm.Draw.Mesh.Length / 2}, rail {cm.Draw.Rail.Length / 2}).");
     }
 }

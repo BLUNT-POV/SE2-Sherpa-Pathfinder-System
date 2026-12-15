@@ -23,7 +23,7 @@ namespace SE2Drivetrain.Game;
 [FeatureDeclarations]
 internal static class Hooks
 {
-    public static Feature Main = null!, Skid = null!, Seat = null!, AntiRoll = null!, Pathfinder = null!, PathGps = null!, AutoAwd = null!, PitchControl = null!, EdgeArrow = null!, SkidMotor = null!;
+    public static Feature Main = null!, Skid = null!, Seat = null!, AntiRoll = null!, Pathfinder = null!, PathGps = null!, AutoAwd = null!, PitchControl = null!, BrakeLights = null!, EdgeArrow = null!, SkidMotor = null!;
 
     private const string WheelType = "Keen.Game2.Simulation.WorldObjects.CubeBlocks.MechanicalBlocks.Wheels.WheelCornerModuleComponent";
 
@@ -107,6 +107,8 @@ internal static class Hooks
             WheelControl.BrakeControlType = brake;
             WheelControl.BrakingField = f.NeedField(brake, "BrakingNormalized");
         }, AntiRoll);
+        // Brake lights (user 2026-12-15): LCDs / lights in a [Brake] group, driven from the server step (BrakeLights.cs).
+        BrakeLights = Feature.Define("Brake lights ([Brake] group turns red when braking)", f => { }, PitchControl);
         // Skid speed-turn motor override (user 12-13): during a regenerative Skid turn above 8 m/s each wheel's motor
         // aims at its side target with full rated strength, no top-speed fade (SkidMotor.cs). A void prefix that only
         // changes the motor step's inputs through layout shims - checked here field by field.

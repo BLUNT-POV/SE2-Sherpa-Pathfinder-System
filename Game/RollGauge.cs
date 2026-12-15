@@ -93,7 +93,7 @@ internal static partial class WheelControl
             unpowered ? "Sherpa: OFF (no power)"
             : !v.SetUp ? "Sherpa: OFF - press to set up" : sherpa ? "Sherpa: ON" : "Sherpa: OFF"));
         rows.Add((PluginKeys.Label("pathfinder", "Keyboard::Numpad1"),
-            unpowered ? "Pathfinder: OFF (no power)" : _pathOn ? "Pathfinder: ON" : "Pathfinder: OFF"));
+            unpowered ? "Pathfinder: OFF (no power)" : !v.SetUp ? "Pathfinder: OFF - press to set up" : _pathOn ? "Pathfinder: ON" : "Pathfinder: OFF"));
         if (unpowered)
             goto Show;
         rows.Add((null, "DISPLAY"));
@@ -249,9 +249,16 @@ internal static partial class WheelControl
             Interlocked.Exchange(ref _spacePressedMs, Environment.TickCount64);
         _spaceKeyDown = spNow;
         Interlocked.Exchange(ref _spaceKeyAtMs, Environment.TickCount64);
+        long retry = Interlocked.Read(ref _screenRetryMs);
+        if (retry != 0 && Environment.TickCount64 >= retry)
+        {
+            Interlocked.Exchange(ref _screenRetryMs, 0);
+            Dispatcher.UIThread.Post(ApplyGaugeVisibility);
+        }
         bool down = dm.Keyboard?.GetDigitalState(GaugeKey) ?? false;
         if (down && !_gaugeWasDown)
         {
+            Interlocked.Exchange(ref _keysButtonMs, Environment.TickCount64);
             _gaugeOn = !_gaugeOn;
             Log.Write($"Anti-roll gauge {(_gaugeOn ? "on" : "off")}.");
             Dispatcher.UIThread.Post(ApplyGaugeVisibility);
@@ -269,6 +276,7 @@ internal static partial class WheelControl
         if (sh && !_sherpaWasDown && _seatedVehicle is { SetUp: false })
         {   // Sherpa On in a stock vehicle sets it up (user 2026-12-09); the server thread tags the cockpit.
             SherpaOff = false;
+            _tagHow = "Sherpa On pressed";
             _tagRequested = true;
             Log.Write($"Sherpa ON pressed in stock '{_seatedVehicle.Name}' - setting it up.");
         }
@@ -311,12 +319,28 @@ internal static partial class WheelControl
         Dispatcher.UIThread.Post(ApplyGaugeVisibility);
     }
 
+    /// <summary>Sitting in a vehicle that was never set up: panel closed, its Num8 button on screen (user 2026-12-15).</summary>
+    private static void ShowKeysButton()
+    {
+        _gaugeOn = false;
+        Interlocked.Exchange(ref _keysButtonMs, Environment.TickCount64);
+        Dispatcher.UIThread.Post(ApplyGaugeVisibility);
+    }
+
+    private static long _keysButtonMs;    // when the Num8 button was last fresh: bright for 5 s, then it fades
+    private static long _screenRetryMs;   // 0 = nothing waiting for the game screen
+
     private static void ApplyGaugeVisibility()
     {
         try
         {
-            if ((_gaugeOn || _specOn || _helpOn || _chartOn || _mapOn) && _gaugePanel == null && !BuildGauge())
+            if ((_gaugeOn || _specOn || _helpOn || _chartOn || _mapOn || _seatedVehicle != null) && _gaugePanel == null && !BuildGauge())
             {
+                if (_seatedVehicle != null)
+                {   // seated: keep what was asked for and try again (GaugeKeyCheck), or the button would never appear
+                    Interlocked.Exchange(ref _screenRetryMs, Environment.TickCount64 + 500);
+                    return;
+                }
                 _gaugeOn = _specOn = _helpOn = _chartOn = _mapOn = false;   // screen not ready: the next press tries again
                 Log.Write("Anti-roll gauge: game screen not ready, press the key again.");
                 return;
@@ -627,6 +651,9 @@ internal static partial class WheelControl
         if (_offPanel == null || _offStack == null)
             return;
         _offPanel.IsVisible = show || keysHint;
+        // The Num8 button fades to just visible when it is not used (user 2026-12-15): bright 5 s, then down over 1 s.
+        double faded = show ? 0 : Math.Clamp((Environment.TickCount64 - Interlocked.Read(ref _keysButtonMs) - 5000) / 1000.0, 0, 1);
+        _offPanel.Opacity = 0.92 - faded * (0.92 - 0.35);
         if (!_offPanel.IsVisible || _offPanel.Parent is not Visual parent)
             return;
         // Stacked, with the same key caps as the Key Panel (user 12-12).

@@ -52,31 +52,40 @@ Sherpa is the drivetrain half of the plugin. It adds the ability to change steer
 - **Crab** - All wheels turn the same direction for angled drive.
 - **Skid** - Skid steering enabling pivot by rotating wheels in opposite direction. Like tank treads.
 
+![The five steering modes seen from above: Skid, Front, Rear, All Wheel and Crab](docs/steering-modes.webp)
+
 [Num5] cycles the modes in this order (Sherpa ON [Num7]); every vehicle starts in Front.
 
-Vehicles you don't set up drive exactly like the stock game. Every vehicle starts stock, with Sherpa [Num7] and Pathfinder [Num1] OFF. A vehicle is set up as soon as Sherpa is switched on with [Num7], by assigning the [SPS] tag to the control seat you are sitting in. It can be reassigned by clearing the tag and switching Sherpa on from a different seat. Only one seat can be the driver seat.
+Vehicles you don't set up drive exactly like the stock game, except that [Space] brakes (see below). Every vehicle starts stock, with Sherpa [Num7] and Pathfinder [Num1] OFF. On a vehicle that was never set up, a [Num8] "Key Panel: show" button stays on screen (it fades when not used); press it to see the keys and choose. A vehicle is set up as soon as Sherpa [Num7] or Pathfinder [Num1] is switched on ([Num1] leaves Sherpa OFF), by assigning the [SPS] tag to the control seat you are sitting in. It can be reassigned by clearing the tag and switching Sherpa on from a different seat. Only one seat can be the driver seat.
 
 To keep a vehicle stock turn off Sherpa [Num7]
 
 **The Gauge (Inclinometer)** ([Num8] show / hide): a roll and pitch dial at the bottom centre of the screen. Sherpa scans the vehicle and finds where its centre of mass really sits against its wheels, giving its own tipping limit to each side and nose up / down. A heavy side or a heavy rear shows as a lower limit that way. The dial's green / amber / red zones and its pointers use those limits. CAUTION (70 % of the limit), DANGER (90 %) or CRASH DETECTED appears above the dial only in trouble, with ROLL and PITCH numbers below. It works parked.
+
+![The Gauge: level on the left, CRASH DETECTED on the right after rolling 150 degrees to the left](docs/gauge.png)
 
 **The icon**: a rear view on the roll arc and a side view on the pitch arc, tall or low, picked from the scanned shape. Rebuild the vehicle and it rescans by itself once the build holds still for 2 seconds; a power off and on (Y) rescans too. The icon never changes while driving.
 
 **Anti-roll**: gauged in the Inclinometer [Num8], based on the centre of gravity of the current vehicle. Suspension is not modified.
 
 **New Braking Features** (Sherpa ON [Num7]):
-- **Hill descent** holds your speed on slopes.
-- **Hard turn in Skid**: steering held too long above the vehicle's turn speed slows it down ("HARD TURN DETECTED - REDUCING SPEED TO ## m/s").
+- **Hill descent**: hold [Space] on a slope to keep your speed down (in Skid the rolling brake does it).
+- **Hard turn in Skid**: steering held too long above the vehicle's turn speed slows it down ("HARD TURN - SLOWING").
 - **Downhill turns in Skid** faster than the hill-descent speed brake first.
 - **Anti-lock**: a wheel that locks gets its brake eased so it keeps steering.
 - **Rolling brake** in Skid: letting go of the throttle slows you down.
 
 **[Space]**: with Sherpa ON [Num7], hold [Space] for a soft brake (with hill descent on slopes).
 In Skid, [Space] does not brake: the rolling brake slows you when you let go of
-the throttle. With Sherpa OFF [Num7], [Space] is the plain stock brake. P stays the parking brake.
+the throttle. With Sherpa OFF [Num7], or on a vehicle you never set up, [Space] is a plain full brake. P stays the parking brake.
+
+**Automatic brake lights**: on any wheeled vehicle (no [SPS] needed), put LCDs, lights or both in a block group and name the group `[Brake]`, `[Brakes]`, `[Brake Lights]`, `Rear [brake]`, etc. (capitals don't matter).
+They turn red whenever the wheels really brake: [S] (not while reversing), [Space], the rolling brake in Skid, and while
+the parking brake (P) is on. Otherwise LCDs are black and lights are off. Text on an LCD stays. Works with Sherpa ON or OFF [Num7].
+Take a block out of the group and it gets back the colour it had when it joined, unless you have reloaded the world since.
 
 **Automatic AWD** [Num6]: [SPS] vehicles drive on the rear wheels; the front wheels join by
-themselves when the rear slips or the vehicle is stuck, and drop out again 3 s later. [Num6]
+themselves when the rear slips or the vehicle is stuck, and drop out again 3 s later. Skid always drives all wheels. [Num6]
 switches between AUTO and LOCK (all wheels always). The lamp under the dial [Num8] shows AWD AUTO (rear
 drive), AWD (front engaged) or AWD LOCK.
 
@@ -86,11 +95,17 @@ Pathfinder is a terrain navigation & GPS system. It navigates a safe path to dri
 around holes, drops, cliffs and slopes your vehicle can't take, and steering between flora
 is left to you. The line only changes for unforeseen terrain or when you leave the route.
 
-1. Sit in a set-up vehicle and press [Num1]. A new vehicle starts with Pathfinder OFF.
+1. Sit in any wheeled vehicle and press [Num1]. A new vehicle starts with Pathfinder OFF; [Num1] sets it up, with Sherpa left OFF.
 2. **Warnings work whenever Pathfinder is ON**, with or without a destination, ahead of you and in a 200 m circle
    around the vehicle. Holes, sinkholes, cliffs, big drops and steep banks get:
    - a red line along the top edge,
-   - a "CAUTION ... ahead" notice when one is straight ahead.
+   - a dark red net hung from that line down the wall, showing its shape (the nearest 12 edges; steep banks get the line only),
+   - white guard posts (2.5 m high, every 4 m) along the edges (hills hide them like any solid object),
+   - a net laid over a whole rock like a blanket, with one red line round its foot (rocks up to about 60 m across),
+   - a dashed amber outline round a difficult climb: steeper than this vehicle climbs steadily, so it may need a run-up,
+   - a "CAUTION ... ahead" notice (Drop, Hole, Steep bank or Boulder; the nearest one only) when your route passes within 5 m of one, or when one is straight ahead and you have no route,
+     have left it or are driving away from it. It goes away while you are parked and comes back at once if you
+     drive off towards the hazard.
 3. **To get a route:**
    - Make a GPS point where you want to go (map: click to add one), or use one you already have.
    - While seated, open the map, find the GPS list and click your point.
@@ -111,6 +126,27 @@ is left to you. The line only changes for unforeseen terrain or when you leave t
    on the map again and answer YES to "Stop Pathfinder route to ...?".
 
 Currently, only your own GPS points can be picked (not mission or system markers).
+
+#### Legend: what the lines and posts mean
+
+| In the world | What it is | What it means |
+|:---:|---|---|
+| ![green line](docs/legend/route-easy.svg) | **Green line** | Your route, easy ground |
+| ![orange line](docs/legend/route-hard.svg) | **Orange line** | Your route, harder ground (steeper or rougher, but your vehicle can do it) |
+| ![green arrow](docs/legend/edge-arrow.svg) | **Green arrow at the screen edge** | Your route is out of view, that way |
+| ![dashed pale blue line](docs/legend/route-far.svg) | **Dashed pale blue line** | The long route, not scanned up close yet, so it may change |
+| ![tall cyan pole](docs/legend/destination.svg) | **Tall cyan pole** | Your destination |
+| ![thin cyan pole](docs/legend/stop.svg) | **Thin cyan pole** | A later stop |
+| ![red pole](docs/legend/no-way.svg) | **Tall red pole** | No way through: the route ends here |
+| ![red line](docs/legend/hazard-edge.svg) | **Red line** | Danger: the edge of a hole, cliff, big drop or steep bank |
+| ![dark red net](docs/legend/hazard-net.svg) | **Dark red net** | The shape of the wall below that edge |
+| ![white posts](docs/legend/guard-posts.svg) | **White posts** | Guard posts along the edge, so you see it sooner |
+| ![net over a rock](docs/legend/rock-net.svg) | **Net over a rock** | A big rock: drive around it |
+| ![dashed amber outline](docs/legend/difficult-climb.svg) | **Dashed amber outline** | A difficult climb: may need a run-up |
+
+On the minimap [Num4] (needs Pathfinder ON): white arrow = you, grey = where you have driven, green / orange = the route,
+thin orange = the long route, cyan dots = stops and destination, red lines = edges and rocks within 200 m, dashed amber = difficult climbs,
+red dots = hazards you passed earlier.
 
 #### How steep a route may climb
 
@@ -138,13 +174,12 @@ short steep bits. The limits assume firm ground; they don't know sand from rock.
 
 - Prototype: single player only unless stated otherwise. Has not been tested in Multiplayer at this time.
 - A new steering mode [Num5] takes effect with your next steering or throttle input.
-- [Num5] acts on the vehicle that last got driving input.
 - Trailers are not compatible because they are subgrids.
 - Wheel suspension is not modified from normal while [SPS] is active.
 - Vehicles can still flip forwards, backwards or sideways. Speed, terrain, turns, etc. still count!
 - Hills/crests taken too fast can launch the vehicle and potentially crash.
 - Pathfinder doesn't check belly clearance: a very wide or low vehicle can ground out on terrain and is not subject to special pathing.
-- Pathfinder scans the ground in detail within 200 m. Further out it plans from the planet's original ground, so terrain modifications there show up only when you get closer.
+- Pathfinder scans the ground in detail within 200 m. Further out it plans from the planet's original ground, so terrain modifications show only when you get closer.
 - Runs on Space Engineers 2 4.1.1.97 (Steam). A game update can break it.
 
 ## Logs

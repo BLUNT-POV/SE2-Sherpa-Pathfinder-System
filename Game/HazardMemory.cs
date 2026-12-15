@@ -81,7 +81,7 @@ internal static partial class WheelControl
             NearestPoint(fr.Points, job.VehiclePos, out fromI);
         var pts = new List<(Vector3D P, string Kind)>();
         foreach (PathRules.Hazard z in edges)
-            pts.Add((CellPoint(job, z.Row, z.Col, job.H[z.Row * PathCols + z.Col]), z.Kind));
+            { CautionSpot q = Spot(CellPoint(job, z.Row, z.Col, job.H[z.Row * PathCols + z.Col]), z.Kind, CircleRocks()); pts.Add((q.Pos, q.Kind)); }
         // Buildings and vehicles seen by the near scan are remembered too, so the long route goes round them (run 8: drove through buildings on the blue line).
         for (int bi = 0; bi < job.Blocked.Length; bi++)
             if (job.Blocked[bi] && !float.IsNaN(job.H[bi]))

@@ -739,6 +739,7 @@ internal static partial class WheelControl
             _modes.Clear();
             ClearAwd();
             ClearPitchControl();
+            ClearBrakeLights();
             _seatedVehicle = null;
             ClearAntiRoll();
             _lastDriven = null;
@@ -803,8 +804,12 @@ internal static partial class WheelControl
                     }, includeSubgrids: false);
                 }
                 catch { }
-            if (_seatedVehicle.ModesOn || wheeled)
+            // Set up: the panel opens. Never set up (user 2026-12-15): the "Num8 Key Panel: show" button, always - no check
+            // decides it; the player opens the panel and chooses Sherpa On or Off.
+            if (_seatedVehicle.SetUp)
                 AutoOpenGauge();
+            else
+                ShowKeysButton();
             if (!_seatedVehicle.SetUp && wheeled)
             {
                 // Manual setup (user 2026-12-12, replaces auto setup): a new vehicle starts with Sherpa and Pathfinder
@@ -944,6 +949,22 @@ internal static partial class WheelControl
         }
     }
 
+    /// <summary>Parked: a CAUTION notice on screen fades out over half a second; other notices stay.</summary>
+    private static void FadeCaution() => Dispatcher.UIThread.Post(() =>
+    {
+        if (_toast is not { IsVisible: true } || _toast.Text?.StartsWith("CAUTION") != true)
+            return;
+        string was = _toast.Text;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        timer.Tick += (_, _) =>
+        {
+            if (_toast!.Text != was || !_toast.IsVisible) { timer.Stop(); _toast.Opacity = 1; return; }
+            _toast.Opacity -= 0.1;
+            if (_toast.Opacity <= 0.05) { timer.Stop(); _toast.IsVisible = false; _toast.Opacity = 1; }
+        };
+        timer.Start();
+    });
+
     private static void Toast(string text, double seconds = 2)
     {
         Dispatcher.UIThread.Post(() =>
@@ -970,6 +991,7 @@ internal static partial class WheelControl
                     _toastTimer.Tick += (_, _) => { _toastTimer!.Stop(); if (_toast != null) _toast.IsVisible = false; };
                 }
                 _toast.Text = text;
+                _toast.Opacity = 1;
                 _toast.IsVisible = true;
                 CenterToast();
                 // The first time, the overlay hasn't laid the new notice out yet (width 0, so it

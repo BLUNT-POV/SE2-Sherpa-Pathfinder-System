@@ -21,6 +21,8 @@ Copy-Item (Join-Path $repo "tools\launch.cmd") $stage
 Copy-Item (Join-Path $repo "tools\launch.ps1") $stage
 Copy-Item (Join-Path $repo "tools\find-game.ps1") $stage
 Copy-Item (Join-Path $repo "README.md") $stage
+# The README legend's pictures.
+Copy-Item (Join-Path $repo "docs") $stage -Recurse
 # Harmony is MIT: its licence text must travel with 0Harmony.dll.
 $harmonyLicense = Join-Path $repo "tools\0Harmony-LICENSE.txt"
 if (-not (Test-Path $harmonyLicense)) { throw "tools\0Harmony-LICENSE.txt is missing; it must ship with 0Harmony.dll. Copy it from the skill's templates folder." }

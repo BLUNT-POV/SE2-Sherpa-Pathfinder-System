@@ -26,7 +26,7 @@ namespace SE2Drivetrain.Game;
 /// <summary>Pathfinder route, published by the server step, drawn by the client (immutable).</summary>
 internal sealed record PathRoute(Vector3D[] Points, bool[] Hard, long AtMs, PathMarker[] Markers, string Vehicle = "")
 {
-    /// <summary>Hazard look (rim line, mesh, beacons) of this survey: HazardShape.cs.</summary>
+    /// <summary>Hazard look (rim line, net, guard rail) of this survey: HazardShape.cs.</summary>
     public HazardDraw Hazards { get; init; } = HazardDraw.Empty;
 }
 
@@ -96,7 +96,7 @@ internal static partial class WheelControl
     private static readonly List<(Vector3D Pos, long Ms)> _announced = new();
 
     /// <summary>World unload / leaving the seat: nothing old is surveyed or drawn.</summary>
-    internal static void ClearPath() { _pathJob = null; _route = null; _pathLogMs = 0; _clearAnnounced = true; Interlocked.Increment(ref _pathGen); ClearMiniTrail(); ClearCircle(); }
+    internal static void ClearPath() { _pathJob = null; _route = null; _pathLogMs = 0; _clearAnnounced = true; Interlocked.Increment(ref _pathGen); ClearMiniTrail(); ClearCircle(); _cautionVehicle = null; }
     private static volatile bool _clearAnnounced;
     private static int _pathGen;   // bumped on clear: a survey started before it is thrown away
     private static long _pathLogMs;
@@ -123,6 +123,7 @@ internal static partial class WheelControl
         }
         // 200 m hazard circle (HazardCircle.cs, user 2026-12-14): always, before any route / stop logic can return.
         CircleStep(v, grid, scene, hubCentre - (Vector3D)(skyUp * wheelRadius), forward, skyUp, wheelRadius, limits, wheels, now);
+        CautionStep(v.Name, grid.HasActiveParkingBrake, speed, hubCentre - (Vector3D)(skyUp * wheelRadius), forward, skyUp, now);
         PathJob? job = _pathJob;
         // A survey from another vehicle, or left unfinished (stood up, sat again), starts over.
         if (job != null && (job.Vehicle != v.Name || now - job.StartedMs > 3000))
@@ -771,25 +772,16 @@ internal static partial class WheelControl
             // Every hazard in the surveyed strip is flagged, on the line or roadside (user 2026-12-06: "in
             // case you feel like deviating").
             markers.Add(new PathMarker(pos, toward, job.Up, z.Hole));
-            // In the direction you are driving (user 2026-12-06: warnings must be more visible): an on-screen
-            // CAUTION once per hazard, route or not.
-            Vector3 rel = (Vector3)(pos - job.VehiclePos);
-            float aheadM = rel.Dot(job.VehicleFwd), sideM = MathF.Abs(rel.Dot(Vector3.Cross(job.VehicleFwd, job.Up)));
-            if (recalc == null && aheadM > 5f && aheadM < 80f && sideM < 8f
-                && !_announced.Any(a => (a.Pos - pos).LengthSquared() < 25.0 * 25.0 && now - a.Ms < 60000))
-            {
-                _announced.RemoveAll(a => now - a.Ms > 60000);
-                _announced.Add((pos, now));
-                recalc = $"CAUTION   {z.Kind} ahead, {aheadM:F0} m";
-            }
+            // CAUTION: CautionRule.cs.
             // RECALCULATING (user 2026-12-06): only when the line we were showing led into this hazard,
             // once per hazard.
-            if (recalc == null && z.Row >= 3 && _route is { Points.Length: > 0 } before && before.Points.Any(p => (p - pos).LengthSquared() < 9.0 * 9.0)
+            if (recalc == null && z.Row >= 3 && _route is { Points.Length: > 0 } before && before.Points.Any(p => (p - pos).LengthSquared() < 5.0 * 5.0)   // 5 m, like CAUTION (2026-12-15)
+               
                 && !_announced.Any(a => (a.Pos - pos).LengthSquared() < 25.0 * 25.0 && now - a.Ms < 60000))
             {
                 _announced.RemoveAll(a => now - a.Ms > 60000);
                 _announced.Add((pos, now));
-                recalc = $"RECALCULATING...  {z.Kind} ahead, {z.Row * PathRules.Cell:F0} m";
+                recalc = $"RECALCULATING...  {Spot(pos, z.Kind, CircleRocks()).Kind} ahead, {z.Row * PathRules.Cell:F0} m";
             }
             if (markers.Count >= 5)
                 break;
@@ -798,7 +790,7 @@ internal static partial class WheelControl
             ? new PathRoute(Array.Empty<Vector3D>(), Array.Empty<bool>(), now, markers.ToArray(), job.Vehicle)
             : route with { Markers = markers.ToArray() };
         // Hazard look (user 2026-12-14, stage 1): joined red rim line with glow, mesh over the hazard ground,
-        // a beacon only when the hazard is hidden from the vehicle. Replaces the 2 m rim strokes and the bars.
+        // a guard rail on the near rims. Replaces the 2 m rim strokes and the bars.
         Vector3 vd = (Vector3)(job.VehiclePos - job.Origin);
         long tsh = System.Diagnostics.Stopwatch.GetTimestamp();
         int vehR = (int)MathF.Round(vd.Dot(job.Fwd) / PathRules.Cell), vehC = (int)MathF.Round(vd.Dot(job.Right) / PathRules.Cell) + job.StartCol;
@@ -811,6 +803,9 @@ internal static partial class WheelControl
         NotePiece(LagPiece.Shape, _stripShapeMs);
         _route = route;
         _routeFar = job.Far;
+        HazardRock[]? boulders = CircleRocks();
+        _cautionStrip = edges.Select(z => Spot(CellPoint(job, z.Row, z.Col, job.H[z.Row * PathCols + z.Col]), z.Kind, boulders)).ToArray();
+        _cautionStripMs = now;
         RememberHazards(job, edges, now);
         // Off the route by more than PathLeaveM (user 2026-12-06): a new route from here, announced.
         if (recalc == null && job.Strayed && route.Points.Length > 1)
@@ -897,7 +892,7 @@ internal static partial class WheelControl
         if (!_pathOn || _seatedVehicle == null || _tagWasOn == false)   // unpowered: Key Panel reads OFF, draw nothing
             return;
         long drawT0 = System.Diagnostics.Stopwatch.GetTimestamp();
-        _drawLines = _drawRim = _drawMesh = _drawBeacons = 0;
+        _drawLines = _drawRim = _drawMesh = _drawRail = 0;
         try { PathDraw(__instance); }
         finally { NoteDraw(System.Diagnostics.Stopwatch.GetElapsedTime(drawT0).TotalMilliseconds, _drawLines); }
     }
@@ -948,12 +943,12 @@ internal static partial class WheelControl
             }
         }
         // No bars on posts (user 2026-12-14: start with NONE; DrawBarrier is kept in case the rim alone doesn't read).
-        DrawHazards(__instance, route.Hazards, null);
+        DrawHazards(__instance, route.Hazards, null, CircleRocks());
         DrawEdgeArrow(__instance, route);   // own feature: off screen -> an arrow at the edge
         if (route.Points.Length > 1)
             FirstFire("path-draw", $"Pathfinder line drawn ({route.Points.Length} points).");
         if (route.Hazards.Rim.Length > 0)
-            FirstFire("path-hazard-draw", $"Pathfinder hazard rim drawn ({route.Hazards.Rim.Length / 2} segments, mesh {route.Hazards.Mesh.Length / 2}, beacons {route.Hazards.Beacons.Length}).");
+            FirstFire("path-hazard-draw", $"Pathfinder hazard rim drawn ({route.Hazards.Rim.Length / 2} segments, mesh {route.Hazards.Mesh.Length / 2}, rail {route.Hazards.Rail.Length / 2}).");
     }
 
     /// <summary>
@@ -984,7 +979,19 @@ internal static partial class WheelControl
         bool down = dm.Keyboard?.GetDigitalState(PathKey) ?? false;
         if (down && !_pathWasDown)
         {
-            _pathOn = !_pathOn;
+            if (_seatedVehicle is { SetUp: false } fresh)
+            {   // A vehicle never set up (user 2026-12-15): Pathfinder is independent of Sherpa, so its key sets the vehicle up
+                // too (same seat tag), with Sherpa left OFF. Always ON here: Pathfinder cannot have been running in it.
+                SherpaOff = true;
+                foreach (var vh in _vehicles.Values)
+                    vh.Loaded = false;   // re-read with Sherpa OFF, as the Sherpa key does
+                _pathOn = true;
+                _tagHow = "Pathfinder On pressed";
+                _tagRequested = true;
+                Log.Write($"Pathfinder ON pressed in stock '{fresh.Name}' - setting it up, Sherpa OFF.");
+            }
+            else
+                _pathOn = !_pathOn;
             if (!_pathOn)
                 ClearPath();
             else
