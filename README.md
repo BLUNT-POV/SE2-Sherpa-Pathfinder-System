@@ -22,6 +22,10 @@ Unzip into `C:\Games\SPS`, or into your existing plugins folder if you already h
 - **Option 2: start from Steam.** Right-click Space Engineers 2 in your Steam Library > Properties >
   Launch Options, and add `-plugins:"C:\Games\SPS\SE2Drivetrain.dll"` (if you used your own plugins folder, put its path there instead).
 
+**Using GPS Control and Sherpa together from Steam?** Put both in one `-plugins:` entry with a `;` between them.
+With two separate entries, only the first plugin starts.
+`-plugins:"C:\Games\GPSControl\SE2GPSControl.dll;C:\Games\SPS\SE2Drivetrain.dll"`
+
 In game: load a world, sit in a wheeled vehicle's seat and press [Num7] to set it up (see SPS Keys below), then drive it.
 
 ## Overview
