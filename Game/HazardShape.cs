@@ -62,6 +62,14 @@ internal static class HazardShape
     private const float NearM = 60f, RailStepM = 4f, RailHighM = 2.5f, FlatM = 1f, LowerM = 10f;
     private const int LowerReach = (int)(60f / PathRules.Cell);
 
+    /// <summary>
+    /// FAR BELOW (user 2026-12-18: rings and lines low on a cliff face while parked on top): a spot further down than a 35 deg
+    /// line from the vehicle can only be reached by falling, so nothing is drawn there. Closer to its level it shows again.
+    /// Looks only: the route and the CAUTION notices know every edge.
+    /// </summary>
+    public static bool FarBelow(float vehH, float spotH, int dr, int dc)
+        => vehH - spotH >= LowerM && vehH - spotH > 0.7f * PathRules.Cell * MathF.Sqrt(dr * dr + dc * dc);
+
     /// <summary>The last Build's rock checks, for the log (server thread).</summary>
     public static string RockNote = "";
 
@@ -166,7 +174,8 @@ internal static class HazardShape
         // top edge gets no red line and no posts while the vehicle is well above it; the curtain just runs on over it.
         // Down at that level it is a real drop again and drawn as usual. Looks only: the route knows every edge.
         float vehH = h[vehR * cols + vehC];
-        var tops = top.Values.Where(z => !z.Bank).Select(z => (Z: z, H: h[z.Row * cols + z.Col])).ToList();
+        bool Hidden(PathRules.Hazard z) => FarBelow(vehH, h[z.Row * cols + z.Col], z.Row - vehR, z.Col - vehC);
+        var tops = top.Values.Where(z => !z.Bank && !Hidden(z)).Select(z => (Z: z, H: h[z.Row * cols + z.Col])).ToList();
         float CrestOver(PathRules.Hazard z)
         {   // height of the highest top edge this one lies under (45 deg or steeper up to it, within 60 m); NaN = none
             float hz = h[z.Row * cols + z.Col], best = float.NaN;
@@ -190,7 +199,7 @@ internal static class HazardShape
         var hang = new List<(List<PathRules.Hazard> Cells, bool Closed, int NearSq, float[]? Crests)>();
         foreach (var (groupCells, _) in groups)
         {
-            if (Rock(groupCells))
+            if (groupCells.All(Hidden) || Rock(groupCells))
                 continue;
             var chains = Chains(groupCells, out var links);
             foreach (var (chain, closed) in chains)
@@ -207,9 +216,14 @@ internal static class HazardShape
                 }
                 for (int i = 0; i < chain.Count;)
                 {
-                    bool lower = !float.IsNaN(over[i]);
+                    bool lower = !float.IsNaN(over[i]), hidden = !lower && Hidden(chain[i]);
                     int j = i;
-                    while (j < chain.Count && !float.IsNaN(over[j]) == lower) j++;
+                    while (j < chain.Count && !float.IsNaN(over[j]) == lower && (lower || Hidden(chain[j]) == hidden)) j++;
+                    if (hidden)
+                    {
+                        i = j;
+                        continue;
+                    }
                     bool whole = j - i == chain.Count;
                     List<PathRules.Hazard> part = whole ? chain : chain.GetRange(i, j - i);
                     if (!part.All(z => z.Bank))
@@ -293,6 +307,9 @@ internal static class HazardShape
                 slopeC = (vch * vrr - vrh * vrc) / det;
                 mid = (sh - slopeR * sr - slopeC * sc) / n;
             }
+            // A bulge on a cliff face is no boulder: the ground it stands on is itself steeper than 45 deg (user 2026-12-18).
+            if (slopeR * slopeR + slopeC * slopeC > PathRules.Cell * PathRules.Cell)
+                { why = "on a cliff face"; return false; }
             int w = c1 - c0 + 1, hi = r1 - r0 + 1;
             PathRules.Hazard seed = cells.MaxBy(z => Above(z.Row, z.Col));
             float high = Above(seed.Row, seed.Col);

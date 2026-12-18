@@ -66,6 +66,10 @@ internal static class SteepSlope
             // The lower part of a wall that has its red line and net is not a second warning.
             if (steep < MinSquares || high - low < MinHighM || red > 0.25f * border)
                 continue;
+            // Mostly far below the vehicle: nothing to warn about from up here (HazardShape.FarBelow).
+            float vehH = h[Math.Clamp(vehR, 0, rows - 1) * cols + Math.Clamp(vehC, 0, cols - 1)];
+            if (cells.Count(i => HazardShape.FarBelow(vehH, h[i], i / cols - vehR, i % cols - vehC)) * 2 > cells.Count)
+                continue;
             Vector3D mid = point(cells[cells.Count / 2] / cols, cells[cells.Count / 2] % cols, h[cells[cells.Count / 2]]);
             if (Array.Exists(rocks, k => k.Contains(mid)))
                 continue;

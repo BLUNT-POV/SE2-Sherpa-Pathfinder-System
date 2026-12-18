@@ -1,5 +1,9 @@
 # Sherpa/Pathfinder System [SPS]
 
+**[Watch Part 1: Sherpa on YouTube](https://youtu.be/EwJc2c9HLnk)**
+
+**[Watch Part 2: Pathfinder on YouTube](https://youtu.be/mapBfQoyAUA)**
+
 ## What it does
 
 SPS is a Space Engineers 2 plugin for wheeled vehicles. **Sherpa** upgrades the drivetrain with five steering modes (Front, Rear, All Wheel, Crab, Skid), a tipping gauge built from your vehicle's real centre of mass, smarter braking and climb help. **Pathfinder** is a terrain navigation & GPS system: it plans a safe route to your GPS stops around holes, drops, cliffs and slopes your vehicle can't take, and shows it on screen and on a minimap. It's not an autopilot; you are the driver.
@@ -104,7 +108,7 @@ is left to you. The line only changes for unforeseen terrain or when you leave t
    - a red line along the top edge,
    - a faint red net hung from that line like a curtain, at most 100 m down and fading out toward the bottom (the nearest 12 edges; steep banks get the line only),
    - white guard posts (2.5 m high, every 4 m) along the edges (hills hide them like any solid object),
-   - edges lower on the same cliff are not marked while you are well above them; at their level they are marked as usual (the route always avoids them),
+   - edges lower on the same cliff are not marked while you are well above them, and nothing is marked on ground so far below you that you could only fall to it; at that level it is marked as usual (the route always avoids it),
    - a net laid over a whole rock like a blanket, with one red line round its foot (rocks up to about 60 m across),
    - a dashed amber outline round difficult ground: a climb that may need a run-up, or a steep side slope to cross with care (past 70 % of its
      sideways tipping angle; with no easier way the route may cross it up to 80 %, in orange),

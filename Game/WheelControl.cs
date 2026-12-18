@@ -728,8 +728,17 @@ internal static partial class WheelControl
     {
         WheelRules.ReloadSettingsIfChanged();
         HookInput();
-        if (Sessions.Server == null && Sessions.Client == null && !_wheels.IsEmpty)
+        // Loading a save from inside a world swaps the sessions between two ticks, never seen as "gone" (2026-12-18: the old
+        // planet stayed in use = 5 errors = Pathfinder off, and old vehicles piled up). So: any session change clears too.
+        bool gone = Sessions.Server == null && Sessions.Client == null && !_wheels.IsEmpty;
+        bool swapped = (Sessions.Server != null && !ReferenceEquals(Sessions.Server, _seenServer))
+            || (Sessions.Client != null && !ReferenceEquals(Sessions.Client, _seenClient));
+        _seenServer = Sessions.Server;
+        _seenClient = Sessions.Client;
+        if (gone || swapped)
         {
+            if (!_vehicles.IsEmpty || _calPlanet != null)
+                Log.Write($"World changed: forgot {_vehicles.Count} vehicles and {_wheels.Count} wheels of the old one.");
             _wheels.Clear();    // world unloaded: drop references to its wheels and grids
             _skidBraking.Clear();
             _skidTrack.Clear();
@@ -741,8 +750,19 @@ internal static partial class WheelControl
             _seatedVehicle = null;
             ClearAntiRoll();
             _lastDriven = null;
+            _calPlanet = null;
+            _seatPose = null;
+            _seatBlock = null;
+            _lockedGrid = null;
+            _lockedFor = null;
+            _tagGrid = null;
+            _tagWatchPose = null;
+            _seatScanDone = null;
         }
     }
+
+    /// <summary>The sessions of the last tick: another one now = another world.</summary>
+    private static object? _seenServer, _seenClient;
 
 
     // ------------------------------------------------------------------ seat detection
