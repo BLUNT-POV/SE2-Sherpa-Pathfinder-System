@@ -47,6 +47,9 @@ internal static partial class WheelControl
     private static readonly ConcurrentDictionary<string, RollGauge> _gauges = new();
     private static readonly DigitalInput GaugeKey = PluginKeys.Get("rollGauge", "Keyboard::Numpad8");
     private static readonly DigitalInput HelpKey = PluginKeys.Get("pathHelp", "Keyboard::Numpad3");
+    private static readonly DigitalInput DialKey = PluginKeys.Get("dial", "Keyboard::NumpadDivide");   // user 2026-12-17: own key for the Gauge
+    private static bool _dialWasDown;
+    private static volatile bool _dialOn = true;   // the Gauge; _gaugeOn = the Key Panel
     private static bool _gaugeWasDown, _specWasDown, _helpWasDown, _sherpaWasDown;
     private static readonly DigitalInput SherpaKey = PluginKeys.Get("sherpaToggle", "Keyboard::Numpad7");
     /// <summary>User 2026-12-08: Numpad9 turns all Sherpa assists off / on (to compare with the stock vehicle).</summary>
@@ -60,9 +63,7 @@ internal static partial class WheelControl
     private static Viewbox? _gaugeScale;
     private static StackPanel? _gaugeContent;
     private static RollDial? _dial;
-    private static TextBlock? _warnWord, _statusLine, _rollValue, _pitchValue, _awdLamp;
-    private static Border? _awdPlate;
-    private static IBrush? _lampOffBrush;
+    private static TextBlock? _warnWord, _statusLine, _rollValue, _pitchValue;
     private static Border? _warnPlate, _statusPlate;
     private static IBrush? _safeBrush, _cautionBrush, _tippingBrush;
     private static DispatcherTimer? _gaugeTimer;
@@ -90,39 +91,39 @@ internal static partial class WheelControl
         // Power back on shows the vehicle as it was left. A new vehicle reads OFF until Numpad7 sets it up.
         bool unpowered = _tagWasOn == false;
         rows.Add((PluginKeys.Label("sherpaToggle", "Keyboard::Numpad7"),
-            unpowered ? "Sherpa: OFF (no power)"
-            : !v.SetUp ? "Sherpa: OFF - press to set up" : sherpa ? "Sherpa: ON" : "Sherpa: OFF"));
+            unpowered ? "Sherpa: Off (No Power)"
+            : !v.SetUp ? "Sherpa: Off - Press to Set Up" : sherpa ? "Sherpa: On" : "Sherpa: Off"));
         rows.Add((PluginKeys.Label("pathfinder", "Keyboard::Numpad1"),
-            unpowered ? "Pathfinder: OFF (no power)" : !v.SetUp ? "Pathfinder: OFF - press to set up" : _pathOn ? "Pathfinder: ON" : "Pathfinder: OFF"));
+            unpowered ? "Pathfinder: Off (No Power)" : !v.SetUp ? "Pathfinder: Off - Press to Set Up" : _pathOn ? "Pathfinder: On" : "Pathfinder: Off"));
         if (unpowered)
             goto Show;
-        rows.Add((null, "DISPLAY"));
-        rows.Add((PluginKeys.Label("rollGauge", "Keyboard::Numpad8"), "Key Panel: hide"));
+        rows.Add((null, "Display"));
+        rows.Add((PluginKeys.Label("rollGauge", "Keyboard::Numpad8"), "Key Panel: Hide"));
+        if (sherpa)
+            rows.Add((PluginKeys.Label("dial", "Keyboard::NumpadDivide"), _dialOn ? "Gauge: On" : "Gauge: Off"));
         if (sherpa)
         {
-            rows.Add((PluginKeys.Label("infoPanel", "Keyboard::Numpad9"), _chartOn ? "Specs + metrics: ON" : "Specs + metrics: OFF"));
-            rows.Add((null, "SHERPA"));
+            rows.Add((PluginKeys.Label("infoPanel", "Keyboard::Numpad9"), _chartOn ? "Specs & Metrics: On" : "Specs & Metrics: Off"));
+            rows.Add((null, "Sherpa"));
             if (v.ModesOn)
                 rows.Add((PluginKeys.Label("cycleSteering", "Keyboard::Numpad5"), $"Steering: {ModeOf(v)}"));
-            if (v.ModesOn && Hooks.AutoAwd.On)
-                rows.Add((PluginKeys.Label("awd", "Keyboard::Numpad6"), AwdLocked(v.Name) ? "AWD: Locked" : "AWD: Auto"));
             if (WheelRules.Settings.SpaceBrake)
-                rows.Add(("Space", v.ModesOn && ModeOf(v) == SteerMode.Skid ? "Skid: no brake (rolling brake)" : "Soft brake (hold)"));
+                rows.Add(("Space", v.ModesOn && ModeOf(v) == SteerMode.Skid ? "Skid: No Brake (Rolling Brake)" : "Soft Brake (Hold)"));
         }
         else if (v.SetUp && WheelRules.Settings.SpaceBrake)
         {
-            rows.Add((null, "DRIVING"));
-            rows.Add(("Space", "Brake (hold)"));
+            rows.Add((null, "Driving"));
+            rows.Add(("Space", "Brake (Hold)"));
         }
         if (_pathOn)
         {
-            rows.Add((null, "PATHFINDER"));
-            rows.Add((PluginKeys.Label("routeContinue", "Keyboard::Numpad2"), "Continue to next stop"));
-            rows.Add((PluginKeys.Label("routeSkip", "Keyboard::Numpad0"), "Skip stop / cancel leaving"));
-            rows.Add((PluginKeys.Label("pathHelp", "Keyboard::Numpad3"), _helpOn ? "Route info: ON" : "Route info: OFF"));
-            rows.Add((PluginKeys.Label("miniMap", "Keyboard::Numpad4"), _mapOn ? "Minimap: ON" : "Minimap: OFF"));
+            rows.Add((null, "Pathfinder"));
+            rows.Add((PluginKeys.Label("routeContinue", "Keyboard::Numpad2"), "Continue to Next Stop"));
+            rows.Add((PluginKeys.Label("routeSkip", "Keyboard::Numpad0"), "Skip Stop / Cancel Leaving"));
+            rows.Add((PluginKeys.Label("pathHelp", "Keyboard::Numpad3"), _helpOn ? "Route Info: On" : "Route Info: Off"));
+            rows.Add((PluginKeys.Label("miniMap", "Keyboard::Numpad4"), _mapOn ? "Minimap: On" : "Minimap: Off"));
             if (_mapOn)
-                rows.Add(($"{PluginKeys.Label("mapZoomIn", "Keyboard::NumpadAdd")}/{PluginKeys.Label("mapZoomOut", "Keyboard::NumpadSubtract")}", $"Map zoom: {ZoomLabel()}"));
+                rows.Add(($"{PluginKeys.Label("mapZoomIn", "Keyboard::NumpadAdd")}/{PluginKeys.Label("mapZoomOut", "Keyboard::NumpadSubtract")}", $"Map Zoom: {ZoomLabel()}"));
         }
     Show:
         string shown = string.Join("|", rows.Select(r => r.Key + r.What));
@@ -165,7 +166,7 @@ internal static partial class WheelControl
         var rows = new List<(string Label, string Value)>();
         VehicleLimits? l = g?.Limits;
         if (l == null)
-            rows.Add(("", v.SetUp ? "Reading vehicle..." : "Vehicle not set up"));
+            rows.Add(("", v.SetUp ? "Reading Vehicle..." : "Vehicle Not Set Up"));
         else
         {
             // Only what Sherpa changes (user 2026-12-08: "no comparison of on/off, what is the point of half the panel").
@@ -175,21 +176,21 @@ internal static partial class WheelControl
         // 2026-12-09 (user): the specs panel = this vehicle's own facts only. Everything stock-vs-Sherpa
         // (stiffness in a turn, measured ON vs OFF) lives in the metrics panel (Numpad 9, LiveChart.cs).
         if (g != null && g.OwnStiff > 0.001f)
-            rows.Add(("Suspension stiffness (own)", $"{g.OwnStiff:0.00} of 1"));
+            rows.Add(("Suspension Stiffness (Own)", $"{g.OwnStiff:0.00} of 1"));
         if (l != null)
         {
-            rows.Add(("Tip limits", $"{l.Left:0}° / {l.Right:0}° sideways, {l.NoseUp:0}° nose up, {l.NoseDown:0}° nose down"));
-            rows.Add(("Warning and assist angles", $"CAUTION {l.Left * CautionAt:0}° side, {l.NoseUp * CautionAt:0}° up, {l.NoseDown * CautionAt:0}° down; motors cut {l.NoseUp * CutAt:0}°, brakes ease {l.NoseDown * BrakeEaseFrom:0}°"));
+            rows.Add(("Tip Limits", $"{l.Left:0}° / {l.Right:0}° sideways, {l.NoseUp:0}° nose up, {l.NoseDown:0}° nose down"));
+            rows.Add(("Warning and Assist Angles", $"CAUTION {l.Left * CautionAt:0}° side, {l.NoseUp * CautionAt:0}° up, {l.NoseDown * CautionAt:0}° down; motors cut {l.NoseUp * CutAt:0}°, brakes ease {l.NoseDown * BrakeEaseFrom:0}°"));
         }
         if (_baseClimbDeg.TryGetValue(v.Name, out float climbDeg))
-            rows.Add(("Pathfinder plans climbs up to", $"{climbDeg:0}° (planned from the stock vehicle)"));
+            rows.Add(("Pathfinder Plans Climbs Up To", $"{climbDeg:0}° (planned from the stock vehicle)"));
         bool sherpaNow = v.ModesOn;
         string shown = v.Name + (v.ModesOn ? "|on|" : "|off|") + string.Join("|", rows.Select(r => r.Label + r.Value)) + "|" + CompareKey();
         if (shown == _specShown)
             return;
         _specShown = shown;
         _specList.Children.Clear();
-        _specList.Children.Add(new TextBlock { Text = "VEHICLE SPECS", Foreground = _keyDim, FontSize = 9 });
+        _specList.Children.Add(new TextBlock { Text = "Vehicle Specs", Foreground = _keyDim, FontSize = 9 });
         _specList.Children.Add(new TextBlock { Text = v.Name, Foreground = _keyText, FontSize = 11, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 0, 0, 2) });
         var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,10,Auto,14,Auto") };
         int r = 0;
@@ -260,10 +261,18 @@ internal static partial class WheelControl
         {
             Interlocked.Exchange(ref _keysButtonMs, Environment.TickCount64);
             _gaugeOn = !_gaugeOn;
-            Log.Write($"Anti-roll gauge {(_gaugeOn ? "on" : "off")}.");
+            Log.Write($"Key Panel {(_gaugeOn ? "on" : "off")}.");
             Dispatcher.UIThread.Post(ApplyGaugeVisibility);
         }
         _gaugeWasDown = down;
+        bool dialDown = dm.Keyboard?.GetDigitalState(DialKey) ?? false;
+        if (dialDown && !_dialWasDown)
+        {
+            _dialOn = !_dialOn;
+            Log.Write($"Gauge {(_dialOn ? "on" : "off")}.");
+            Dispatcher.UIThread.Post(ApplyGaugeVisibility);
+        }
+        _dialWasDown = dialDown;
         ChartKeyCheck(dm);
         MapKeyCheck(dm);   // route minimap (MiniMap.cs)
         bool sh = dm.Keyboard?.GetDigitalState(SherpaKey) ?? false;
@@ -276,14 +285,18 @@ internal static partial class WheelControl
         if (sh && !_sherpaWasDown && _seatedVehicle is { SetUp: false })
         {   // Sherpa On in a stock vehicle sets it up (user 2026-12-09); the server thread tags the cockpit.
             SherpaOff = false;
+            // Pathfinder waits for its own key (user 2026-12-17: it came on with Num7; the switch is On at game start and the
+            // turn-off when sitting down in a new vehicle never ran).
+            _pathOn = false;
+            ClearPath();
             _tagHow = "Sherpa On pressed";
             _tagRequested = true;
-            Log.Write($"Sherpa ON pressed in stock '{_seatedVehicle.Name}' - setting it up.");
+            Log.Write($"Sherpa ON pressed in stock '{_seatedVehicle.Name}' - setting it up, Pathfinder OFF until Num1.");
         }
         else if (sh && !_sherpaWasDown && _seatedVehicle != null && !InDriverSeat(_seatedVehicle))
         {   // One driver seat per vehicle (user 2026-12-09): a passenger seat can't take it while another is set.
             Log.Write($"Sherpa key in a passenger seat of '{_seatedVehicle.Name}': driver seat is '{_seatedVehicle.DriverSeat}'.");
-            Toast($"Driver seat is '{_seatedVehicle.DriverSeat}' - remove its {WheelRules.Settings.ModesTag.Trim()} tag to move it", 5);
+            Toast($"Driver Seat Is '{_seatedVehicle.DriverSeat}' - Remove Its {WheelRules.Settings.ModesTag.Trim()} Tag to Move It", 5);
         }
         else if (sh && !_sherpaWasDown && _seatedVehicle != null)
         {
@@ -295,7 +308,7 @@ internal static partial class WheelControl
             if (_seatBlock?.Grid is Keen.Game2.Simulation.WorldObjects.CubeGrids.CubeGridComponent nowGrid)
                 _seatedVehicle = VehicleOf(nowGrid);
             Log.Write($"Sherpa {(SherpaOff ? "OFF (stock vehicle)" : "ON")}.");
-            Toast(SherpaOff ? "SHERPA OFF" : "SHERPA ON");
+            Toast(SherpaOff ? "Sherpa Off" : "Sherpa On");
             Dispatcher.UIThread.Post(ApplyGaugeVisibility);
         }
         _sherpaWasDown = sh;
@@ -345,7 +358,7 @@ internal static partial class WheelControl
                 Log.Write("Anti-roll gauge: game screen not ready, press the key again.");
                 return;
             }
-            // Seated, the timer keeps running with every panel hidden: the "Key Panel: show" hint needs it (user 2026-12-14).
+            // Seated, the timer keeps running with every panel hidden: the "Key Panel: Show" hint needs it (user 2026-12-14).
             if (_gaugeOn || _specOn || _helpOn || _chartOn || _mapOn || (_gaugePanel != null && _seatedVehicle != null))
                 _gaugeTimer!.Start();
             else
@@ -390,7 +403,7 @@ internal static partial class WheelControl
         // ROLL / PITCH numbers, a status line.
         _dial = new RollDial();
         var content = new StackPanel { Width = RollDial.Size };
-        content.Children.Add(Row(16, Plate(new TextBlock { Text = "ANTI-ROLL", Foreground = dim, FontSize = 10 })));
+        content.Children.Add(Row(16, Plate(new TextBlock { Text = "Anti-Roll", Foreground = dim, FontSize = 10 })));
         _warnWord = new TextBlock { FontSize = 17, FontWeight = FontWeight.Bold };
         content.Children.Add(Row(27, _warnPlate = Plate(_warnWord)));
         content.Children.Add(_dial.Root);
@@ -405,15 +418,9 @@ internal static partial class WheelControl
             numbers.Children.Add(b);
             return value;
         }
-        Number("ROLL", 0, out _rollValue);
-        Number("PITCH", 1, out _pitchValue);
+        Number("Roll", 0, out _rollValue);
+        Number("Pitch", 1, out _pitchValue);
         content.Children.Add(numbers);
-        // AWD lamp (user 2026-12-07: "an on screen hud for awd on/off"): dim AWD AUTO = rear drive, green AWD =
-        // front wheels engaged, green AWD LOCK = locked. [SPS] vehicles only. Fixed row: no scale jump.
-        _awdLamp = new TextBlock { FontSize = 12, FontWeight = FontWeight.Bold };
-        content.Children.Add(Row(22, _awdPlate = Plate(_awdLamp)));
-        _awdPlate.Margin = new Thickness(0, 3, 0, 0);
-        _lampOffBrush = new SolidColorBrush(Color.FromRgb(120, 120, 120));
         _statusLine = new TextBlock { FontSize = 12, FontWeight = FontWeight.Bold, Foreground = _cautionBrush, MaxWidth = 200, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center };
         content.Children.Add(Row(38, _statusPlate = Plate(_statusLine), VerticalAlignment.Top));
         _statusPlate.Margin = new Thickness(0, 3, 0, 0);
@@ -465,6 +472,7 @@ internal static partial class WheelControl
             if (_gaugePanel == null)
                 return;
             Vehicle? seated = _seatedVehicle;
+            _screenOpen = TerminalOpen();
             string? name = seated?.Name;
             // Hidden while the map / control panel is open (3rd Pathfinder test: the dial sat on the map).
             // Sherpa and Pathfinder independent (user 2026-12-12): both OFF = one line only; Sherpa OFF + Pathfinder ON =
@@ -482,8 +490,10 @@ internal static partial class WheelControl
                 return;
             }
             ShowOffLine(false, keysHint: !_gaugeOn);
-            SetPanelsVisible(_gaugeOn && !sherpaOff, false, _helpOn);
-            if (sherpaOff && _keysPanel != null)
+            // The Gauge has its own key (user 2026-12-17). A vehicle never set up shows it only with the Key Panel open.
+            bool dial = _dialOn && !sherpaOff && (seated.SetUp || _gaugeOn);
+            SetPanelsVisible(dial, false, _helpOn);
+            if (_keysPanel != null)
                 _keysPanel.IsVisible = _gaugeOn;
             RollGauge? g = _gauges.TryGetValue(name, out RollGauge? got) && Environment.TickCount64 - got.AtMs <= 1000 ? got : null;
             if (sherpaOff)
@@ -499,12 +509,11 @@ internal static partial class WheelControl
             if (_gaugeOn)
             {
                 UpdateKeyList(seated);
-                if (!sherpaOff)
-                {
-                    UpdateCluster(seated, g);
-                    UpdateAwdLamp(seated);
-                    _warnPlate!.IsVisible = !string.IsNullOrEmpty(_warnWord!.Text);
-                }
+            }
+            if (dial)
+            {
+                UpdateCluster(seated, g);
+                _warnPlate!.IsVisible = !string.IsNullOrEmpty(_warnWord!.Text);
             }
             PositionGauge();
         }
@@ -521,14 +530,14 @@ internal static partial class WheelControl
         {
             // No readings: a stock vehicle isn't measured; a set-up one is picked up within ~1 s of
             // sitting down (server registration), or with the first driving input.
-            ShowStatus(seated.SetUp ? "READING VEHICLE..." : $"NOT SET UP - PRESS {PluginKeys.Label("sherpaToggle", "Keyboard::Numpad7")} OR CYCLE POWER (Y)");
+            ShowStatus(seated.SetUp ? "Reading Vehicle..." : $"Not Set Up - Press {PluginKeys.Label("sherpaToggle", "Keyboard::Numpad7")} or Cycle Power (Y)");
             SetWarn(0f);
             _dial!.Show(seated.Name, float.NaN, float.NaN, null, null, null, false, null);
             _rollValue!.Text = _pitchValue!.Text = "-";
             return;
         }
         bool hasTilt = !float.IsNaN(g.Roll) && !float.IsNaN(g.Pitch);
-        ShowStatus(hasTilt ? null : "NO GRAVITY");
+        ShowStatus(hasTilt ? null : "No Gravity");
         bool rolledOver = hasTilt && Math.Abs(g.Roll) > 90f;
         float rollThreat = Math.Max(g.LeftThreat, g.RightThreat);
         if (rolledOver)
@@ -543,18 +552,7 @@ internal static partial class WheelControl
             rolledOver ? _tippingBrush : ThreatBrush(g.PitchThreat),
             rolledOver, _tippingBrush);
         _rollValue!.Text = hasTilt ? $"{Math.Abs(g.Roll):0}°{(g.Roll > 0.5f ? " R" : g.Roll < -0.5f ? " L" : "")}" : "-";
-        _pitchValue!.Text = hasTilt ? $"{Math.Abs(g.Pitch):0}°{(g.Pitch > 0.5f ? " UP" : g.Pitch < -0.5f ? " DN" : "")}" : "-";
-    }
-
-    private static void UpdateAwdLamp(Vehicle seated)
-    {
-        bool can = seated.ModesOn && Hooks.AutoAwd.On;
-        _awdPlate!.IsVisible = can;
-        if (!can)
-            return;
-        var (text, lit) = AwdLamp(seated);
-        _awdLamp!.Text = text;
-        _awdLamp.Foreground = lit ? _safeBrush : _lampOffBrush;
+        _pitchValue!.Text = hasTilt ? $"{Math.Abs(g.Pitch):0}°{(g.Pitch > 0.5f ? " Up" : g.Pitch < -0.5f ? " Dn" : "")}" : "-";
     }
 
     private static void ShowStatus(string? text)
@@ -666,11 +664,11 @@ internal static partial class WheelControl
             _offStack.Children.Clear();
             if (show)
             {
-                _offStack.Children.Add(KeyRow(sk, "Sherpa: OFF"));
-                _offStack.Children.Add(KeyRow(pk, "Pathfinder: OFF"));
+                _offStack.Children.Add(KeyRow(sk, "Sherpa: Off"));
+                _offStack.Children.Add(KeyRow(pk, "Pathfinder: Off"));
             }
             else
-                _offStack.Children.Add(KeyRow(gk, "Key Panel: show"));
+                _offStack.Children.Add(KeyRow(gk, "Key Panel: Show"));
         }
         Size screen = parent.Bounds.Size;
         _offPanel.Measure(Size.Infinity);

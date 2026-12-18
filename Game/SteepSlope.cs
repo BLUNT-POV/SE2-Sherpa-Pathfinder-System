@@ -5,7 +5,7 @@ using Keen.VRage.Library.Mathematics;
 namespace SE2Drivetrain.Game;
 
 /// <summary>
-/// DIFFICULT CLIMBS for this vehicle, no drop (user 2026-12-15): steeper than it climbs at a steady pace, so it takes momentum
+/// DIFFICULT GROUND for this vehicle, no drop (user 2026-12-15; side slopes 2026-12-17): too steep to cross sideways easily, or steeper than it climbs at a steady pace, so it takes momentum
 /// (it may well make it). A dashed amber outline on the ground round each.
 /// Visual only: no re-plan, not stored as a hazard (the route already avoids them). Ground that is red already (edges and
 /// their walls, rocks under a blanket) and buildings are left out. Pure: heights in, pairs of world points out.

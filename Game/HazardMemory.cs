@@ -47,6 +47,10 @@ internal static partial class WheelControl
     private static float _rpDist;
     private static int _rpCount;
     private static bool _rpGaveUp;
+    // User 2026-12-17: after "No Safe Route ..." a dimmed "No Safe Route - Use Caution" stays up until a plan finds a way (FarPlan.cs).
+    // Pathfinder only advises: the driver may still find a way.
+    private static volatile string? _noSafeFor;   // destination it is about; null = no line
+    private static long _noSafeFromMs;            // shown once the big message is gone
 
     private static bool ReplanAllowed(string why, PathTarget target, float distToGoal)
     {
@@ -63,9 +67,11 @@ internal static partial class WheelControl
         if (++_rpCount > 3)
         {
             _rpGaveUp = true;
-            string reason = why.Replace("RECALCULATING...", "").Trim();
+            string reason = why.Replace("Recalculating...", "").Trim();
             Log.Write($"Pathfinder: NO SAFE ROUTE to '{target.Name}': '{reason}' re-planned 3 times with no progress, {distToGoal:F0} m from the goal. Re-planning stopped for this reason until you get 100 m closer.");
-            Toast($"NO SAFE ROUTE - {reason}, {distToGoal:F0} m from the goal. Not recalculating again.", 8);
+            Toast($"No Safe Route - {reason}, {distToGoal:F0} m from the goal. Not recalculating again.", 8);
+            Interlocked.Exchange(ref _noSafeFromMs, Environment.TickCount64 + 8000);
+            _noSafeFor = target.Name;
             return false;
         }
         return true;
@@ -126,7 +132,7 @@ internal static partial class WheelControl
         if (newOnRoute && _farReplanReason == null && now - _hazardReplanMs > HazardReplanGapMs)
         {
             _hazardReplanMs = now;
-            _farReplanReason = $"RECALCULATING...  {kind} on the route";
+            _farReplanReason = $"Recalculating...  {kind} on the Route";
             WheelControl.CountReplan();   // metrics: route re-planned around a hazard
             // Diagnostic (2026-12-12): what is it and where? 17 of 18 "Building" re-plans on 12-11 were far from the goal.
             Log.Write($"Pathfinder: replan cause '{kind}' at {hazardAt.X:F0},{hazardAt.Y:F0},{hazardAt.Z:F0}, "

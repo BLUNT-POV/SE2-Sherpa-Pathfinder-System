@@ -211,7 +211,7 @@ internal static partial class WheelControl
             return;
         }
         k.FindRow = -1;   // the next step starts a new scan cycle
-        CircleHazards(k, k.FindEdges, bigDrop, PathRules.Cell * MathF.Tan(0.6f * wallDeg * MathF.PI / 180f), ground, forward, skyUp, now, limits.NoseUp);
+        CircleHazards(k, k.FindEdges, bigDrop, PathRules.Cell * MathF.Tan(0.6f * wallDeg * MathF.PI / 180f), ground, forward, skyUp, now, limits.NoseUp, SideEasy * Math.Min(limits.Left, limits.Right));
         NoteScanStep(System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
     }
 
@@ -265,12 +265,12 @@ internal static partial class WheelControl
     }
 
     /// <summary>Hazards on the whole circle (edges from CircleFindStep): rim / net / guard rail; CAUTION like the strip.</summary>
-    private static void CircleHazards(Circle k, List<PathRules.Hazard> edges, float bigDrop, float wallStepM, Vector3D ground, Vector3 forward, Vector3 skyUp, long now, float noseUp)
+    private static void CircleHazards(Circle k, List<PathRules.Hazard> edges, float bigDrop, float wallStepM, Vector3D ground, Vector3 forward, Vector3 skyUp, long now, float noseUp, float sideDeg)
     {
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
         HazardDraw look = HazardShape.Build(k.H, CircleN, CircleN, edges, (r, c, u) => CirclePoint(k, r, c, u), k.Up, k.VehR, k.VehC, bigDrop, wallStepM, known: _circleMarkers?.Draw.Rocks);
         string rockNote = HazardShape.RockNote;
-        float climbDeg = ClimbLimitOf(k.Vehicle, noseUp);
+        float climbDeg = Math.Min(ClimbLimitOf(k.Vehicle, noseUp), sideDeg);   // steep to climb, or to cross sideways
         look = look with { Steep = SteepSlope.Outline(k.H, CircleN, CircleN, edges, look.Rocks, k.Cov, climbDeg, (r, c, u) => CirclePoint(k, r, c, u), k.VehR, k.VehC) };
         double shapeMs = System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
         NotePiece(LagPiece.Shape, shapeMs);
@@ -325,7 +325,7 @@ internal static partial class WheelControl
                 + $"{k.BusyMs:F1} ms over {k.Steps} steps ({now - k.CycleStartMs} ms), hazards {edges.Count} edge squares -> {markers.Count} hazards"
                 + (float.IsNaN(nearest) ? "" : $" (nearest {nearest:F0} m)")
                 + $", find {k.FindMs:F1} ms over {k.FindSteps} steps (max step {k.FindMaxMs:F1} ms), shape {shapeMs:F1} ms "
-                + $"(rim {look.Rim.Length / 2}, mesh {look.Mesh.Length / 2}, rail {look.Rail.Length / 2}, difficult climb {look.Steep.Length / 2} dashes over {climbDeg:F0} deg){check}; rocks: {(rockNote.Length > 0 ? rockNote : "none")}");
+                + $"(rim {look.Rim.Length / 2}, mesh {look.Mesh.Length / 2}, rail {look.Rail.Length / 2}, difficult ground {look.Steep.Length / 2} dashes over {climbDeg:F0} deg){check}; rocks: {(rockNote.Length > 0 ? rockNote : "none")}");
         }
     }
 

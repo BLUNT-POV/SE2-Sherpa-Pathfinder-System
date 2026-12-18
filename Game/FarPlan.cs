@@ -55,7 +55,7 @@ internal static partial class WheelControl
         public PathLimits Lim;                   // kept to log why a partial route stops
         public bool[]? BlockedArr;
         public long ToastMs;                     // last "Plotting route" refresh
-        public bool Announce;                    // first plan after picking the GPS: shows "Plotting route" / "ROUTE READY"
+        public bool Announce;                    // first plan after picking the GPS: shows "Plotting route" / "Route Ready"
     }
 
     private static FarJob? _farJob;
@@ -135,7 +135,7 @@ internal static partial class WheelControl
         job.Announce = announce;
         if (announce)
         {
-            Toast($"Plotting route to {target.Name}, please standby...", 30);
+            Toast($"Plotting Route to {target.Name}, Please Stand By...", 30);
             job.ToastMs = now;
         }
         return true;
@@ -161,7 +161,7 @@ internal static partial class WheelControl
         {
             _farJob = null;
             if (job.Announce)
-                Toast("Route plotting stopped", 2);   // don't leave "please standby" up for 30 s
+                Toast("Route Plotting Stopped", 2);   // don't leave "Please Stand By" up for 30 s
             return false;
         }
         long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -211,6 +211,11 @@ internal static partial class WheelControl
             {
                 float[] trap = PathRules.TrapMargin(heights, colsN, rowsN, lim, blocked, cellM, trapReach, FarTrapWeight);
                 List<int>? p = PathRules.PlanArea(heights, colsN, rowsN, startCell, goalCell, lim, blocked, out _, out bool reached, cellM, FarHardCost, trap);
+                // User 2026-12-17: no full way -> don't send the driver backwards for a dead end (36 of 92 plans did). The second
+                // search may not go back further than NoFullBackM; doubling back stays only when it leads all the way.
+                if (!reached && !job.Fine)
+                    p = PathRules.PlanArea(heights, colsN, rowsN, startCell, goalCell, lim, blocked, out _, out _, cellM, FarHardCost, trap,
+                        Math.Max(0, job.StartRow - (int)(NoFullBackM / cellM)));
                 job.Reached = reached;
                 return p;
             });
@@ -218,7 +223,7 @@ internal static partial class WheelControl
         }
         if (!job.Planning.IsCompleted)
         {
-            PlottingToast(job, now, "finding the way");
+            PlottingToast(job, now, "Finding the Way");
             return true;
         }
         _farJob = null;
@@ -227,8 +232,8 @@ internal static partial class WheelControl
         {
             _farFailedMs = now;
             Log.Write($"Pathfinder: NO long route to '{job.Target.Name}' ({job.BusyMs:F0} ms).");
-            if (job.Announce)   // only replaces "please standby"; the long route never shouts (user 2026-12-09)
-                Toast($"Route to {job.Target.Name}: planning again as you drive", 3);
+            if (job.Announce)   // only replaces "Please Stand By"; the long route never shouts (user 2026-12-09, again 12-17)
+                Toast($"Route to {job.Target.Name}: Planning Again as You Drive", 3);
             return false;
         }
         // Smooth, then lift onto the surface.
@@ -260,7 +265,7 @@ internal static partial class WheelControl
         // User 2026-12-09: the long route is far beyond sight and only a height-map guess - it never declares a dead
         // end (two false NO WAY THROUGH on 12-09: the exact 8 km point of a first stretch sat on a steep ridge). A plan
         // that stops short is just a stretch: driven as far as it goes, re-planned as you get there and the ground is
-        // known. Real dead ends are reported by the near line ("NO drivable way"), which has the scanned ground.
+        // known. Real dead ends come from the near line and "No Safe Route".
         bool blockedEnd = !job.Reached;                    // logged only
         bool capped = !reaches && !job.Fine;                      // stretch: next one planned as you go
         _farRoute = new FarRoute(job.Vehicle, job.Target, pts, reaches, now, job.Centre, capped, false, job.Fine);
@@ -280,12 +285,16 @@ internal static partial class WheelControl
         Log.Write($"Pathfinder: {(job.Fine ? "FINE" : "long")} route to '{job.Target.Name}' ready: {pts.Length} points, {lengthM / 1000:F2} km driven for {straightM / 1000f:F2} km straight, "
             + $"{backCells} cells behind the start, "
             + $"{(reaches ? "reaches it" : blockedEnd ? "stops short (stretch)" : "first stretch (re-planned as you go)")}, {job.BusyMs:F0} ms sampling.");
+        if (!blockedEnd)
+            _noSafeFor = null;   // a way was found: the dimmed line goes
         if (job.Strayed && !job.Fine)
-            Toast("RECALCULATING...  Off route", 4);
+            Toast("Recalculating...  Off Route", 4);
         else if (job.Announce)
-            Toast($"ROUTE READY - {lengthM / 1000:F1} km{(capped ? " (first stretch)" : "")}", 4);
+            Toast($"Route Ready - {lengthM / 1000:F1} km{(capped ? " (First Stretch)" : "")}", 4);
         return false;
     }
+
+    private const float NoFullBackM = 150f;          // a route that stops short may go back this far (to get round something close)
 
     /// <summary>Refresh the "Plotting route" message about once a second, with how far along the plan is.</summary>
     private static void PlottingToast(FarJob job, long now, string progress)
@@ -293,6 +302,6 @@ internal static partial class WheelControl
         if (!job.Announce || now - job.ToastMs < 1000)
             return;
         job.ToastMs = now;
-        Toast($"Plotting route to {job.Target.Name}, please standby...  {progress}", 30);
+        Toast($"Plotting Route to {job.Target.Name}, Please Stand By...  {progress}", 30);
     }
 }

@@ -168,7 +168,6 @@ internal static partial class WheelControl
         }
 
         WheelSetup setup = info.Setup;
-        _wheelAlong[wheel] = along;   // automatic AWD: front / rear axle of this wheel
         WheelSettings s = WheelRules.Settings;
         (float gameSteer, float throttle, bool brake) = __result;
         float awsSpeed = _speedByName.TryGetValue(v.Name, out float sp) ? sp : 0f;
@@ -556,11 +555,11 @@ internal static partial class WheelControl
     /// steep inclines that AWD cannot"). Throttle held, crawling and not gaining speed -> the driven wheels'
     /// motors build towards their rated torque over ~1 s, and ease back to stock (2x as fast) once the
     /// vehicle moves. Real motor torque, as approved for Skid; no extra acceleration on flat ground.
-    /// Part of Automatic AWD (rides on the Skid feature's torque hook, so it needs both ON).
+    /// Feature ClimbHelp (rides on the Skid feature's torque hook, so it needs both ON).
     /// </summary>
     private static void AwdClimb(Vehicle v, float maxTorque, ref float torque)
     {
-        if (!Hooks.AutoAwd.On || !v.ModesOn || ModeOf(v) == SteerMode.Skid
+        if (!Hooks.ClimbHelp.On || !v.ModesOn || ModeOf(v) == SteerMode.Skid
             || !_driveInput.TryGetValue(v.Name, out var input) || Math.Abs(input.Forward) < 0.05f)
             return;
         float dir = MathF.Sign(input.Forward);
@@ -577,11 +576,11 @@ internal static partial class WheelControl
     /// Skid's traction control for every other [Sherpa] driving mode (user 2026-12-07: Skid still "stronger than
     /// the AWD"): a driven wheel may roll only a little faster than the vehicle actually moves, so it keeps
     /// gripping instead of spinning up (sand: 0.8 gripping vs 0.35 spinning). Turning adds room for the outside
-    /// wheels (yaw rate x AwdTurnRoomM). Same setting as Skid (SkidTractionControl); part of Automatic AWD.
+    /// wheels (yaw rate x AwdTurnRoomM). Same setting as Skid (SkidTractionControl); feature ClimbHelp.
     /// </summary>
     private static void AwdTraction(WheelCornerModuleComponent wheel, Vehicle v, ref float? result)
     {
-        if (result == null || !Hooks.AutoAwd.On || !v.ModesOn || ModeOf(v) == SteerMode.Skid || !WheelRules.Settings.SkidTractionControl
+        if (result == null || !Hooks.ClimbHelp.On || !v.ModesOn || ModeOf(v) == SteerMode.Skid || !WheelRules.Settings.SkidTractionControl
             || !_driveInput.TryGetValue(v.Name, out var input) || Math.Abs(input.Forward) < 0.05f
             || (_gameBraking.TryGetValue(v.Name, out bool braking) && braking))
             return;
@@ -737,7 +736,6 @@ internal static partial class WheelControl
             ClearSkidTurn();
             _vehicles.Clear();
             _modes.Clear();
-            ClearAwd();
             ClearPitchControl();
             ClearBrakeLights();
             _seatedVehicle = null;
@@ -788,7 +786,7 @@ internal static partial class WheelControl
             if (!InDriverSeat(_seatedVehicle))
             {
                 Log.Write($"Driver seat: '{(block as FunctionalBlockComponent)?.DisplayName}' is a passenger seat; Sherpa drives from '{_seatedVehicle.DriverSeat}'. Stock controls here.");
-                Toast($"Passenger seat - Sherpa drives from '{_seatedVehicle.DriverSeat}'", 4);
+                Toast($"Passenger Seat - Sherpa Drives From '{_seatedVehicle.DriverSeat}'", 4);
             }
             // Key Panel in every wheeled vehicle (user 2026-12-09), set up or not, so the setup key shows.
             bool wheeled = _seatedVehicle.SetUp;
@@ -922,10 +920,6 @@ internal static partial class WheelControl
                     Log.Write(v == null ? "Numpad5: no vehicle driven yet." : $"Numpad5: '{v.Name}' has no {WheelRules.Settings.ModesTag.Trim()} tag; ignored.");
             }
             _cycleWasDown = down;
-            bool awd = dm.Keyboard?.GetDigitalState(AwdKey) ?? false;
-            if (awd && !_awdWasDown)
-                AwdKeyPressed();
-            _awdWasDown = awd;
         });
         Hooks.AntiRoll.Run(() => GaugeKeyCheck(dm));
         Hooks.Pathfinder.Run(() => PathKeyCheck(dm));

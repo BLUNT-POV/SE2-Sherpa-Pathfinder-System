@@ -46,7 +46,7 @@ internal static partial class WheelControl
         col.Children.Add(BuildLagMeter(text, dim));   // user 2026-12-14: Lagometer on top, specs etc. below (LagMeter.cs)
         if (_specList != null)
             col.Children.Add(_specList);
-        col.Children.Add(new TextBlock { Text = "SHERPA METRICS", Foreground = text, FontSize = 11, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 6, 0, 0) });
+        col.Children.Add(new TextBlock { Text = "Sherpa Metrics", Foreground = text, FontSize = 11, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 6, 0, 0) });
         col.Children.Add(_cmpHost = new StackPanel());
         _cmpShown = "";
         return new Border

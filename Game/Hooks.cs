@@ -23,7 +23,7 @@ namespace SE2Drivetrain.Game;
 [FeatureDeclarations]
 internal static class Hooks
 {
-    public static Feature Main = null!, Skid = null!, Seat = null!, AntiRoll = null!, Pathfinder = null!, PathGps = null!, AutoAwd = null!, PitchControl = null!, BrakeLights = null!, EdgeArrow = null!, SkidMotor = null!;
+    public static Feature Main = null!, Skid = null!, Seat = null!, AntiRoll = null!, Pathfinder = null!, PathGps = null!, ClimbHelp = null!, PitchControl = null!, BrakeLights = null!, EdgeArrow = null!, SkidMotor = null!;
 
     private const string WheelType = "Keen.Game2.Simulation.WorldObjects.CubeBlocks.MechanicalBlocks.Wheels.WheelCornerModuleComponent";
 
@@ -80,13 +80,9 @@ internal static class Hooks
             f.Postfix(Handler, "Deactivate", typeof(WheelControl), nameof(WheelControl.CockpitDeactivatePostfix));
             WheelControl.ObservedBlockField = f.NeedField(Handler, "_observedBlock");
         }, Main);
-        // Automatic AWD: rear drive, front wheels join when the rear slips or the vehicle is stuck (Numpad6 locks).
-        // The motor step runs every tick; a void prefix hands idle front wheels zero throttle (freewheel).
-        AutoAwd = Feature.Define("Automatic AWD (rear drive, front joins on slip)", f =>
-        {
-            NeedThrottleShim(f);
-            f.Prefix(WheelType, "UpdatePropulsionController", typeof(WheelControl), nameof(WheelControl.AwdPrefix));
-        }, Main);
+        // Climb help + traction control for the non-Skid modes (WheelControl.cs, on the Skid torque hook). Automatic AWD (rear
+        // drive) was removed 2026-12-17: all wheels drive as in the stock game.
+        ClimbHelp = Feature.Define("Climb help and traction control (all wheels drive)", _ => { }, Main);
         // Stage 2: anti-roll - outside wheels stiffen with the cornering force (live value only).
         AntiRoll = Feature.Define("Anti-roll (outside wheels stiffen in corners)", f =>
         {

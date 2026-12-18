@@ -19,18 +19,18 @@ internal static partial class WheelControl
 
     private static readonly (string Head, string Text)[] HelpRows =
     {
-        ("WARNINGS", "Always on. Red edge line + red barrier = hole, sinkhole, cliff or big drop. Trees, rocks, buildings and hills your vehicle can drive are not hazards."),
-        ("SET A ROUTE", "Open the map, click one of YOUR OWN GPS points in the list, answer YES."),
-        ("THE LINE", "Green = easy.  Orange = harder but drivable.  Thin orange = long-range plan.  Cyan pole = destination."),
-        ("OFF ROUTE", "More than 50 m off the line, or a hazard ahead: RECALCULATING... and a new line."),
-        ("STOP", "ARRIVED within 30 m. To stop early, click the same GPS point again and answer YES."),
-        ("NOTE", "Advice only - it never steers or brakes. It plans around terrain, not trees: you steer between trees. Ground is checked in detail about 50-70 m ahead."),
+        ("Warnings", "Always on. Red edge line + red barrier = hole, sinkhole, cliff or big drop. Trees, rocks, buildings and hills your vehicle can drive are not hazards."),
+        ("Set a Route", "Open the map, click one of your own GPS points in the list, answer Yes."),
+        ("The Line", "Green = easy.  Orange = harder but drivable.  Thin orange = long-range plan.  Cyan pole = destination."),
+        ("Off Route", "More than 50 m off the line, or a hazard ahead: Recalculating... and a new line."),
+        ("Stop", "Arrived within 30 m. To stop early, click the same GPS point again and answer Yes."),
+        ("Note", "Advice only - it never steers or brakes. It plans around terrain, not trees: you steer between trees. Ground is checked in detail about 50-70 m ahead."),
     };
 
     private static StackPanel BuildHelp(IBrush text, IBrush dim)
     {
         var list = new StackPanel { Spacing = 4, MaxWidth = 340 };
-        list.Children.Add(new TextBlock { Text = "PATHFINDER INFO", Foreground = dim, FontSize = 9 });
+        list.Children.Add(new TextBlock { Text = "Pathfinder Info", Foreground = dim, FontSize = 9 });
         foreach (var (head, body) in HelpRows)
         {
             list.Children.Add(new TextBlock { Text = head, Foreground = text, FontSize = 10, FontWeight = FontWeight.Bold });
@@ -38,7 +38,7 @@ internal static partial class WheelControl
         }
         list.Children.Add(new TextBlock
         {
-            Text = $"{PluginKeys.Label("pathfinder", "Keyboard::Numpad1")} Pathfinder on/off   {PluginKeys.Label("pathHelp", "Keyboard::Numpad3")} hide this info",
+            Text = $"{PluginKeys.Label("pathfinder", "Keyboard::Numpad1")} Pathfinder On / Off   {PluginKeys.Label("pathHelp", "Keyboard::Numpad3")} Hide This Info",
             Foreground = dim, FontSize = 9, Margin = new Thickness(0, 2, 0, 0),
         });
         return list;

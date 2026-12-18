@@ -9,7 +9,7 @@ namespace SE2Drivetrain.Game;
 internal enum LagPiece { Rays, Route, Search, Shape, Draw }
 
 /// <summary>
-/// LAGOMETER (user 2026-12-14: lag must be SEEN, as confirmation, and say WHERE it comes from - hazards, ray scanning,
+/// Lagometer (user 2026-12-14: lag must be SEEN, as confirmation, and say WHERE it comes from - hazards, ray scanning,
 /// contours, or the game / graphics outside the plugin; don't just blame the plugin). Top of the Num9 panel, last 30 s:
 /// white = whole game frame, orange = slowest Pathfinder step, green = Sherpa's drawing, ms on one scale; dashed guide =
 /// 16.7 ms (one frame at 60 fps). Headline names the source of the last 2 s; the full breakdown is in the LOAD log line.
@@ -118,7 +118,7 @@ internal static partial class WheelControl
         _lagBadBrush = new SolidColorBrush(Color.FromRgb(255, 90, 70));
         _lagOkBrush = text;
         var box = new StackPanel { Spacing = 1, Margin = new Thickness(0, 0, 0, 6) };
-        box.Children.Add(_lagTitle = new TextBlock { Text = "LAGOMETER", Foreground = text, FontSize = 12, FontWeight = FontWeight.Bold });
+        box.Children.Add(_lagTitle = new TextBlock { Text = "Lagometer", Foreground = text, FontSize = 12, FontWeight = FontWeight.Bold });
         box.Children.Add(_lagSource = new TextBlock { Text = "", Foreground = text, FontSize = 11, FontWeight = FontWeight.Bold });
         var legend = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 10 };
         legend.Children.Add(_lagFrameText = new TextBlock { Text = "frame", Foreground = _lagFrameBrush, FontSize = 10 });
@@ -142,7 +142,7 @@ internal static partial class WheelControl
         bool live = Environment.TickCount64 - _loadLineMs <= 2000;
         int n = _lagCount, head = _lagHead;
         int last = (head - 1 + LagSamples) % LagSamples;
-        _lagTitle.Text = live ? $"LAGOMETER   {_lagLines} lines" : "LAGOMETER   Pathfinder not drawing";
+        _lagTitle.Text = live ? $"Lagometer   {_lagLines} lines" : "Lagometer   Pathfinder Not Drawing";
         _lagFrameText.Text = n > 0 ? $"frame {_lagFrame[last]:F0} ms" : "frame";
         _lagScanText.Text = n > 0 ? $"scan {_lagScan[last]:F1} ms" : "scan";
         _lagDrawText.Text = n > 0 ? $"draw {_lagDraw[last]:F2} ms" : "draw";
@@ -160,9 +160,9 @@ internal static partial class WheelControl
         else if (worstFrame <= LagSpikeMs)
         { _lagSource.Text = $"Smooth - Sherpa's slowest: {LagNames[piece]} {pieceMs:F1} ms"; _lagSource.Foreground = _lagOkBrush; }
         else if (SherpaToBlame(worstFrame, pieceMs))
-        { _lagSource.Text = $"LAG {worstFrame:F0} ms - Sherpa: {LagNames[piece]} {pieceMs:F1} ms"; _lagSource.Foreground = _lagBadBrush; }
+        { _lagSource.Text = $"Lag {worstFrame:F0} ms - Sherpa: {LagNames[piece]} {pieceMs:F1} ms"; _lagSource.Foreground = _lagBadBrush; }
         else
-        { _lagSource.Text = $"LAG {worstFrame:F0} ms - outside Sherpa (game / graphics); Sherpa max {pieceMs:F1} ms"; _lagSource.Foreground = _lagBadBrush; }
+        { _lagSource.Text = $"Lag {worstFrame:F0} ms - outside Sherpa (game / graphics); Sherpa max {pieceMs:F1} ms"; _lagSource.Foreground = _lagBadBrush; }
 
         double top = LagFrameMs * 1.5;
         for (int k = 0; k < n; k++)

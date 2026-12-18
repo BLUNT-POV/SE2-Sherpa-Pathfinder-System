@@ -180,13 +180,13 @@ internal static partial class WheelControl
             if (climb > r.Climb + 0.5f)
             {
                 r.Climb = climb;
-                what = $"NEW RECORD: {climb:F0} deg climb ({mode})";
+                what = $"New Record: {climb:F0}° Climb ({mode})";
             }
             if (descent > r.Descent + 0.5f)
             {
                 // Descents creep up a little at a time: flash only when it beats the old record by 2 deg (and is 15+).
                 if (descent >= 15f && descent >= r.Descent + 2f)
-                    what ??= $"NEW RECORD: {descent:F0} deg controlled descent ({mode})";
+                    what ??= $"New Record: {descent:F0}° Controlled Descent ({mode})";
                 r.Descent = descent;
             }
             if (climb > 0f || descent > 0f)
@@ -280,7 +280,7 @@ internal static partial class WheelControl
     private static Control BuildCapTable()
     {
         var col = new StackPanel { Spacing = 1, Margin = new Avalonia.Thickness(0, 8, 0, 0) };
-        col.Children.Add(new TextBlock { Text = "WHAT IT LETS YOU DO, by steering mode", Foreground = _keyText, FontSize = 10, FontWeight = FontWeight.Bold });
+        col.Children.Add(new TextBlock { Text = "What It Lets You Do, by Steering Mode", Foreground = _keyText, FontSize = 10, FontWeight = FontWeight.Bold });
         double[] widths = { 62, 46, 52, 44, 42, 36, 34 };
         void Row(string[] cells, IBrush brush, bool bold)
         {
@@ -289,7 +289,7 @@ internal static partial class WheelControl
                 row.Children.Add(new TextBlock { Text = cells[i], Width = widths[i], Foreground = brush, FontSize = 9, FontWeight = bold ? FontWeight.Bold : FontWeight.Normal });
             col.Children.Add(row);
         }
-        Row(new[] { "Mode", "Climbs", "Steepest", "Inc/10km", "Down ok", "Stuck", "Grip" }, _keyDim ?? Brushes.Gray, true);
+        Row(new[] { "Mode", "Climbs", "Steepest", "Inc/10km", "Down OK", "Stuck", "Grip" }, _keyDim ?? Brushes.Gray, true);
         List<CapRow> rows = CapRows();
         if (rows.Count == 0)
             col.Children.Add(new TextBlock { Text = "Learning - drive at least 50 m in a mode.", Foreground = CmpLearning, FontSize = 9 });

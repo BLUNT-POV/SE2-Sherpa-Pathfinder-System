@@ -11,10 +11,12 @@ namespace SE2Drivetrain.Game;
 /// wall or 30 m out. Positions are in grid squares (row, column).
 /// </summary>
 internal sealed class HazardNet(float[] h, int cols, int rows, float wallStepM, Func<float, float, float, Vector3D> point,
-    List<Vector3D> lines, int maxPoints)
+    List<Vector3D> lines, int maxPoints, List<float> down)
 {
     private const float ReachCells = 30f / PathRules.Cell, SubCells = 0.25f, LiftM = 0.2f, MinStepM = 1.2f;
     private const int MaxRows = 40;
+    /// <summary>The curtain (user 2026-12-17): at most this far below the top edge, fading out on the way (down = metres below it, per point).</summary>
+    public const float CurtainM = 100f;
 
     private struct Node
     {
@@ -22,6 +24,7 @@ internal sealed class HazardNet(float[] h, int cols, int rows, float wallStepM, 
         public float R, C, H;          // where it is
         public float Dr, Dc;           // the way down
         public float Gone;             // squares from the rim, across the ground
+        public float Crest;            // height of the top edge it hangs from
         public bool Live;              // the row below continues from here
         public bool Next;              // joined to the next point of its row
         public int From, To;           // the point(s) of the row above it came from; -1 = put in between
@@ -30,15 +33,32 @@ internal sealed class HazardNet(float[] h, int cols, int rows, float wallStepM, 
     private readonly HashSet<(int, int)> _drawn = new();
     private readonly int[] _owner = new int[cols * rows];   // which rim's net reached this square first
     private readonly bool[] _covered = new bool[cols * rows];   // squares under or beside a net column
+    private readonly Dictionary<int, float> _down = new();      // point -> metres below the top edge
     private int _ids, _rim;
+    private bool _rock;
 
-    public void Hang(List<PathRules.Hazard> chain, bool closed, float stepM)
+    /// <summary>crests = for an edge lower on a cliff: the height of the top edge above each square (it carries that curtain on).</summary>
+    public void Hang(List<PathRules.Hazard> chain, bool closed, float stepM, float[]? crests = null)
     {
         // A short piece of rim lower on a wall that already has its net (bumpy walls have them) hangs no second one.
         if (chain.Count(z => _covered[z.Row * cols + z.Col]) * 2 > chain.Count)
             return;
         _rim++;
         Node[] up = RimRow(chain, closed, stepM);
+        for (int i = 0; i < up.Length; i++)
+        {
+            up[i].Crest = up[i].H;
+            if (crests == null)
+                continue;
+            int at = 0;
+            float best = float.MaxValue;
+            for (int k = 0; k < chain.Count; k++)
+            {
+                float d = Sq(chain[k].Row - up[i].R) + Sq(chain[k].Col - up[i].C);
+                if (d < best) { best = d; at = k; }
+            }
+            up[i].Crest = Math.Max(up[i].H, crests[at]);
+        }
         _segs.Clear();
         for (int row = 1; row <= MaxRows && lines.Count + _segs.Count < maxPoints; row++)
         {
@@ -106,7 +126,9 @@ internal sealed class HazardNet(float[] h, int cols, int rows, float wallStepM, 
                 Strip(outer, ring, 4f * stepM);
             outer = ring;
         }
+        _rock = true;   // a blanket does not fade
         LongLines();
+        _rock = false;
         // The foot line: a point every ~2 m, on the ground.
         int m = Math.Max(16, (int)(round / 2f));
         Vector3D? last = null;
@@ -195,6 +217,8 @@ internal sealed class HazardNet(float[] h, int cols, int rows, float wallStepM, 
             }
             lines.Add(a);
             lines.Add(b);
+            down.Add(_rock ? 0f : _down.GetValueOrDefault(ia));
+            down.Add(_rock ? 0f : _down.GetValueOrDefault(ib));
         }
     }
 
@@ -315,6 +339,7 @@ internal sealed class HazardNet(float[] h, int cols, int rows, float wallStepM, 
             a.Live = (a.Live || b.Live) && l > 0.3f;   // opposite sides of a hole met: the bottom
             if (l > 0.01f) { a.Dr /= l; a.Dc /= l; }
             a.Gone = Math.Min(a.Gone, b.Gone);
+            a.Crest = Math.Max(a.Crest, b.Crest);
             a.To = b.To;
             a.Next = b.Next && low.Count > 2;
             if (j == 0)
@@ -338,7 +363,7 @@ internal sealed class HazardNet(float[] h, int cols, int rows, float wallStepM, 
             float dr = a.Dr + b.Dr, dc = a.Dc + b.Dc, l = MathF.Sqrt(dr * dr + dc * dc);
             if (float.IsNaN(q) || l < 0.3f || q > Math.Max(up[a.To].H, up[b.From].H))
                 continue;
-            low.Insert(i + 1, new Node { R = r, C = c, H = q, Dr = dr / l, Dc = dc / l, Gone = (a.Gone + b.Gone) / 2f, Live = true, Next = true, From = -1, To = -1 });
+            low.Insert(i + 1, new Node { R = r, C = c, H = q, Dr = dr / l, Dc = dc / l, Gone = (a.Gone + b.Gone) / 2f, Crest = (a.Crest + b.Crest) / 2f, Live = true, Next = true, From = -1, To = -1 });
             i++;
         }
         for (int i = 0; i < low.Count; i++)
@@ -357,7 +382,7 @@ internal sealed class HazardNet(float[] h, int cols, int rows, float wallStepM, 
         {
             float nr = r + dr * SubCells, nc = c + dc * SubCells, q = HeightAt(nr, nc);
             int cell = (int)MathF.Round(nr) * cols + (int)MathF.Round(nc);
-            if (float.IsNaN(q) || gone + SubCells > ReachCells || (_owner[cell] != 0 && _owner[cell] != _rim)
+            if (float.IsNaN(q) || gone + SubCells > ReachCells || n.Crest - at >= CurtainM || (_owner[cell] != 0 && _owner[cell] != _rim)
                 // The foot (a ledge under 4 m is stepped over): the ground ahead no longer falls like a wall. The first
                 // square below the rim is let through - the drop may start at its far side.
                 || (gone >= 1f && !Falls(r, c, at, dr, dc)))
@@ -379,7 +404,7 @@ internal sealed class HazardNet(float[] h, int cols, int rows, float wallStepM, 
         }
         if (walked < MinStepM || at > n.H - 0.1f)
             return null;
-        return new Node { R = r, C = c, H = at, Dr = dr, Dc = dc, Gone = gone, Live = live };
+        return new Node { R = r, C = c, H = at, Dr = dr, Dc = dc, Gone = gone, Crest = n.Crest, Live = live };
     }
 
     private bool Falls(float r, float c, float at, float dr, float dc)
@@ -477,6 +502,8 @@ internal sealed class HazardNet(float[] h, int cols, int rows, float wallStepM, 
     {
         if (a.Id == b.Id || lines.Count + _segs.Count >= maxPoints || DistSq(a, b) > max * max || !_drawn.Add((Math.Min(a.Id, b.Id), Math.Max(a.Id, b.Id))))
             return;
+        _down[a.Id] = Math.Max(0f, a.Crest - a.H);
+        _down[b.Id] = Math.Max(0f, b.Crest - b.H);
         Vector3D pa = point(a.R, a.C, a.H + LiftM), pb = point(b.R, b.C, b.H + LiftM);
         // Ground bulging up through the line would hide it (the game draws the ground over it): bend it over the bulge.
         float r = (a.R + b.R) / 2f, c = (a.C + b.C) / 2f, q = HeightAt(r, c);
@@ -488,6 +515,7 @@ internal sealed class HazardNet(float[] h, int cols, int rows, float wallStepM, 
             {
                 Vector3D mid = point(r, c, q + LiftM);
                 int bend = _ids++;
+                _down[bend] = (_down[a.Id] + _down[b.Id]) / 2f;
                 _segs.Add((pa, mid, a.Id, bend));
                 _segs.Add((mid, pb, bend, b.Id));
                 return;

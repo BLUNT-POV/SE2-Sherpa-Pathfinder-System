@@ -129,6 +129,9 @@ internal static partial class WheelControl
     // descent holds, with the live cap in km/h. Client frame (GaugeKeyCheck); UI posted only on change.
     private static Avalonia.Controls.TextBlock? _hdBanner;
     private static string? _hdBannerText = "";
+    private static volatile string? _noWayFor;   // vehicle whose scan finds no way ahead (FinishPath)
+    private static long _noWaySeenMs;
+    private static volatile bool _screenOpen;    // map / control panel open (set by UpdateGauge)
     private static volatile string? _hdLatched;   // vehicle whose line stays up (HILL DESCENT / SOFT BRAKE) until Space is released
 
     /// <summary>Client, every frame: show / update / hide the hill descent banner for the seated vehicle.</summary>
@@ -140,11 +143,19 @@ internal static partial class WheelControl
             if (!SoftBraking(sv.Name))
                 _hdLatched = null;   // Space released: line gone
             else
-                text = _hdCap.TryGetValue(sv.Name, out float cap) ? $"HILL DESCENT   {cap * 3.6f:F0} km/h" : "SOFT BRAKE";
+                text = _hdCap.TryGetValue(sv.Name, out float cap) ? $"Hill Descent   {cap * 3.6f:F0} km/h" : "Soft Brake";
         }
         // Skid, throttle released downhill (user 12-12): same see-through line for the rolling brake.
         if (text == null && _seatedVehicle is { } rv && _rollCap.TryGetValue(rv.Name, out float rcap))
-            text = $"ROLLING BRAKE   {rcap * 3.6f:F0} km/h";
+            text = $"Rolling Brake   {rcap * 3.6f:F0} km/h";
+        // Same line for a destination without a safe route (user 12-17). A brake line shows over it while it is active.
+        if (text == null && _pathOn && _seatedVehicle != null && !_screenOpen && _noSafeFor is { } noSafe && _target?.Name == noSafe
+            && Environment.TickCount64 >= Interlocked.Read(ref _noSafeFromMs))
+            text = "No Safe Route - Use Caution";
+        // No way ahead on the scanned ground: same line. Gone with the first way found, or 10 s after the last scan.
+        if (text == null && _pathOn && !_screenOpen && _seatedVehicle is { } nv && _noWayFor == nv.Name
+            && Environment.TickCount64 - Interlocked.Read(ref _noWaySeenMs) < 10000)
+            text = "No Safe Route - Use Caution";
         if (text == _hdBannerText)
             return;
         _hdBannerText = text;

@@ -216,7 +216,7 @@ internal static partial class WheelControl
                     _zoneTarget = target;
                     _farReplanReason = null;
                     Log.Write($"Pathfinder: in the arrival zone of '{target.Name}' ({tDist:F0} m): fine route to the point.");
-                    Toast("You have arrived, continue to location coordinates.", 6);
+                    Toast("Arrived - Continue to the Location", 6);
                 }
                 else if (zone && !departing && tDist > ZoneM + 60f)
                 {
@@ -232,7 +232,7 @@ internal static partial class WheelControl
                     if (now - _farFailedMs > 10000)
                     {
                         if (StartFarPlan(v.Name, target, ground, skyUp, false, now, announce: !zone, fine: zone))
-                            return;   // "Plotting route to ..., please standby" (FarPlan.cs)
+                            return;   // "Plotting Route to ..., Please Stand By" (FarPlan.cs)
                         _farFailedMs = now;   // no planet here (space, station): hazard survey only, retry in 10 s
                         FirstFire("path-noplanet", "Pathfinder: no planet for the long route here - hazards only.");
                     }
@@ -615,14 +615,18 @@ internal static partial class WheelControl
         return more;
     }
 
+    // Side slope, as a part of the sideways tip angle: normal route up to SideEasy, only without an easier way up to SideMax
+    // (user 2026-12-17: 39 deg with a limit of 38 was called no drivable way, the rover drove it). Yellow outline from SideEasy on.
+    private const float SideEasy = 0.7f, SideMax = 0.8f;
+
     private static void FinishPath(PathJob job, float wheelRadius, VehicleLimits limits, long now)
     {
         var lim = new PathLimits(
             ClimbDeg: ClimbLimitOf(job.Vehicle, limits.NoseUp),   // learned from driving (ClimbMemory)
             DescendDeg: Math.Min(limits.NoseDown, 35f),
-            TiltDeg: 0.7f * Math.Min(limits.Left, limits.Right),
+            TiltDeg: SideEasy * Math.Min(limits.Left, limits.Right),
             DropM: Math.Max(1.5f, 1.5f * wheelRadius),
-            Soft: 0.6f);
+            Soft: 0.6f) { TiltMaxDeg = SideMax * Math.Min(limits.Left, limits.Right) };
         // Stickiness: cells under the last route are a little cheaper, so the line does not flip
         // between two equal ways every survey.
         HashSet<int>? prefer = null;
@@ -773,7 +777,7 @@ internal static partial class WheelControl
             // case you feel like deviating").
             markers.Add(new PathMarker(pos, toward, job.Up, z.Hole));
             // CAUTION: CautionRule.cs.
-            // RECALCULATING (user 2026-12-06): only when the line we were showing led into this hazard,
+            // Recalculating (user 2026-12-06): only when the line we were showing led into this hazard,
             // once per hazard.
             if (recalc == null && z.Row >= 3 && _route is { Points.Length: > 0 } before && before.Points.Any(p => (p - pos).LengthSquared() < 5.0 * 5.0)   // 5 m, like CAUTION (2026-12-15)
                
@@ -781,7 +785,7 @@ internal static partial class WheelControl
             {
                 _announced.RemoveAll(a => now - a.Ms > 60000);
                 _announced.Add((pos, now));
-                recalc = $"RECALCULATING...  {Spot(pos, z.Kind, CircleRocks()).Kind} ahead, {z.Row * PathRules.Cell:F0} m";
+                recalc = $"Recalculating...  {Spot(pos, z.Kind, CircleRocks()).Kind} Ahead, {z.Row * PathRules.Cell:F0} m";
             }
             if (markers.Count >= 5)
                 break;
@@ -809,7 +813,7 @@ internal static partial class WheelControl
         RememberHazards(job, edges, now);
         // Off the route by more than PathLeaveM (user 2026-12-06): a new route from here, announced.
         if (recalc == null && job.Strayed && route.Points.Length > 1)
-            recalc = $"RECALCULATING...  Off route";
+            recalc = $"Recalculating...  Off Route";
         if (recalc != null)
         {
             Log.Write($"Pathfinder: {recalc}");
@@ -818,11 +822,19 @@ internal static partial class WheelControl
         // User 2026-12-09: the warning belongs to the path you can see - scanned ground, not the height-map guess.
         // Two surveys in a row with no way (one can be a not-yet-loaded blip), then at most every 15 s.
         _noWayRuns = path == null ? _noWayRuns + 1 : 0;
+        // The dimmed line stays while it is so (user 2026-12-17: same words as a destination without a safe route; Pathfinder only advises).
+        if (path != null)
+            _noWayFor = null;
+        else if (_noWayRuns >= 2)
+        {
+            Interlocked.Exchange(ref _noWaySeenMs, now);
+            _noWayFor = job.Vehicle;
+        }
         if (_noWayRuns == 2 && now - _aheadWarnMs > 15000)
         {
             _aheadWarnMs = now;
             Log.Write("Pathfinder: AHEAD: no drivable way (near survey).");
-            Toast("AHEAD: NO DRIVABLE WAY - find another way round", 4);
+            Toast("No Safe Route - Use Caution", 4);
         }
         // Why the line stops short of its goal (diagnostics, user 2026-12-07: line hooked / stopped before
         // crests). Logged whenever the reason changes, so the moment it happens is in the log.
@@ -871,7 +883,7 @@ internal static partial class WheelControl
                 + $"{job.BusyMs:F1} ms over {job.Steps} steps, no ground on {job.Misses} rays"
                 + (float.IsNaN(job.NearestMiss) ? "" : $" (nearest {job.NearestMiss:F0} m ahead; filled {job.FilledLong} by 2 km ray, {job.FilledMap} from height map)")
                 + (path == null ? ", NO drivable way" : $", route {path.Count} points to {lastRow * PathRules.Cell:F0} m, {path.Count(k => harder[k])} harder")
-                + $", hazards {route.Markers.Length} ({edges.Count(z => z.Bank)} bank edges), width {2 * job.HalfWidth:F1} m, goal row {goalRow} col {goalCol} (start col {job.StartCol}); limits climb {lim.ClimbDeg:F0} / descend {lim.DescendDeg:F0} / tilt {lim.TiltDeg:F0} deg, drop {lim.DropM:F1} m.");
+                + $", hazards {route.Markers.Length} ({edges.Count(z => z.Bank)} bank edges), width {2 * job.HalfWidth:F1} m, goal row {goalRow} col {goalCol} (start col {job.StartCol}); limits climb {lim.ClimbDeg:F0} / descend {lim.DescendDeg:F0} / tilt {lim.TiltDeg:F0} (last resort {lim.TiltWall:F0}) deg, drop {lim.DropM:F1} m.");
         }
     }
 
@@ -1001,7 +1013,7 @@ internal static partial class WheelControl
             }
             _continuePressed = _skipPressed = false;   // no route key press carries across the switch
             Log.Write($"Pathfinder {(_pathOn ? "on" : "off")}.");
-            Toast(_pathOn ? "PATHFINDER ON" : "PATHFINDER OFF");
+            Toast(_pathOn ? "Pathfinder On" : "Pathfinder Off");
         }
         _pathWasDown = down;
     }

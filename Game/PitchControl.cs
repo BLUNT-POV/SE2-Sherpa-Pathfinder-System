@@ -139,7 +139,7 @@ internal static partial class WheelControl
         {
             Log.Write($"Pitch control '{v.Name}': MOTORS OFF{(urgent ? " (urgent)" : "")} - {(dir > 0f ? "nose" : "tail")} at {powerShare:P0} of its tip limit "
                 + $"(pitch {g.Pitch:F0} deg, speeding up adds {g.AccelDeg:F0}, rising {g.PitchRateDeg:F0} deg in {PitchLeadS:F1} s).");
-            Toast("WHEELIE - POWER CUT");
+            Toast("Wheelie - Power Cut");
             CountTipSave();
         }
         else if (wasCut && powerNew >= 0.999f)

@@ -10,22 +10,21 @@ namespace SE2Drivetrain.Game;
 /// <summary>
 /// Sherpa metrics = SHERPA DETECTED AND ACTIVATED (user 2026-12-12: no stock-comparison claims, just what Sherpa offers): grouped bars of things only Sherpa
 /// does, counted this game session. No ON vs OFF bars (the old comparison was unfair: each mode was driven on
-/// different terrain). Groups: Safety (skids caught, tip saves), Hills (descents held, climbs helped), Traction
-/// (auto AWD on), Navigation (hazards avoided, stops reached, km on a Sherpa route). Then the per-mode listing
+/// different terrain). Groups: Safety (skids caught, tip saves), Hills (descents held, climbs helped),
+/// Navigation (hazards avoided, stops reached, km on a Sherpa route). Then the per-mode listing
 /// (CapabilityStats.BuildCapTable) without a Stock row.
 /// Data is written on the server thread (numbers only); every brush / control is made on the UI thread.
 /// </summary>
 internal static partial class WheelControl
 {
     // ---------------------------------------------------------------- what Sherpa did (counts, this game session)
-    private static int _didSkids, _didDescents, _didTipSaves, _didReplans, _didClimbs, _didAwd, _didStops;
+    private static int _didSkids, _didDescents, _didTipSaves, _didReplans, _didClimbs, _didStops;
     private static double _routeM;   // driven with Sherpa ON while a Sherpa route was active
     internal static void CountSkidCaught() => Interlocked.Increment(ref _didSkids);
     internal static void CountDescentHeld() => Interlocked.Increment(ref _didDescents);
     internal static void CountTipSave() => Interlocked.Increment(ref _didTipSaves);
     internal static void CountReplan() => Interlocked.Increment(ref _didReplans);     // route re-planned around a hazard
     internal static void CountClimbHelped() => Interlocked.Increment(ref _didClimbs);  // climb made with Sherpa ON
-    internal static void CountAwdOn() => Interlocked.Increment(ref _didAwd);           // automatic AWD engaged
     internal static void CountStopReached() => Interlocked.Increment(ref _didStops);   // GPS stop reached on a route
 
     private static long _cmpAtMs, _cmpLogMs;
@@ -42,7 +41,7 @@ internal static partial class WheelControl
         {
             _cmpLogMs = now;
             Log.Write($"Sherpa metrics: skids caught {_didSkids}, tip saves {_didTipSaves}, descents held {_didDescents}, climbs helped {_didClimbs}, "
-                + $"auto AWD on {_didAwd}, hazards avoided {_didReplans}, stops reached {_didStops}, km on Sherpa route {_routeM / 1000:F1}.");
+                + $"hazards avoided {_didReplans}, stops reached {_didStops}, km on Sherpa route {_routeM / 1000:F1}.");
             Log.Write($"Capability by mode: {CapLog()}.");
         }
     }
@@ -51,7 +50,7 @@ internal static partial class WheelControl
 
     /// <summary>Changes when what the panel shows changes (it only redraws then).</summary>
     private static string CompareKey() =>
-        $"{_didSkids},{_didTipSaves},{_didDescents},{_didClimbs},{_didAwd},{_didReplans},{_didStops},{(int)(_routeM / 100)};" + CapKey();
+        $"{_didSkids},{_didTipSaves},{_didDescents},{_didClimbs},{_didReplans},{_didStops},{(int)(_routeM / 100)};" + CapKey();
 
     private static IBrush? _cmpLearning;   // made on first use, UI thread only (see ChartOnBrush)
     private static IBrush CmpLearning => _cmpLearning ??= new SolidColorBrush(Color.FromRgb(255, 190, 60));
@@ -63,14 +62,13 @@ internal static partial class WheelControl
         var col = new StackPanel { Spacing = 2 };
         IBrush dim = _keyDim ?? Brushes.Gray, text = _keyText ?? Brushes.White;
 
-        col.Children.Add(new TextBlock { Text = "SHERPA DETECTED AND ACTIVATED - this session", Foreground = text, FontSize = 10, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 2, 0, 0) });
+        col.Children.Add(new TextBlock { Text = "Sherpa Detected and Activated - This Session", Foreground = text, FontSize = 10, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 2, 0, 0) });
         double km = _routeM / 1000.0;
         (string Group, (string Name, double N, string Text)[] Bars)[] groups =
         {
-            ("SAFETY", new[] { ("Skids caught", (double)_didSkids, _didSkids.ToString()), ("Tip saves", _didTipSaves, _didTipSaves.ToString()) }),
-            ("HILLS", new[] { ("Descents held", (double)_didDescents, _didDescents.ToString()), ("Climbs helped", _didClimbs, _didClimbs.ToString()) }),
-            ("TRACTION", new[] { ("Auto AWD on", (double)_didAwd, _didAwd.ToString()) }),
-            ("NAVIGATION", new[] { ("Hazards avoided", (double)_didReplans, _didReplans.ToString()), ("Stops reached", _didStops, _didStops.ToString()), ("km on route", km, km.ToString("0.0")) }),
+            ("Safety", new[] { ("Skids Caught", (double)_didSkids, _didSkids.ToString()), ("Tip Saves", _didTipSaves, _didTipSaves.ToString()) }),
+            ("Hills", new[] { ("Descents Held", (double)_didDescents, _didDescents.ToString()), ("Climbs Helped", _didClimbs, _didClimbs.ToString()) }),
+            ("Navigation", new[] { ("Hazards Avoided", (double)_didReplans, _didReplans.ToString()), ("Stops Reached", _didStops, _didStops.ToString()), ("km on Route", km, km.ToString("0.0")) }),
         };
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16 };
         foreach (var (group, bars) in groups)
@@ -86,7 +84,7 @@ internal static partial class WheelControl
         col.Children.Add(row);
 
         col.Children.Add(BuildCapTable());
-        col.Children.Add(new TextBlock { Text = $"{PluginKeys.Label("sherpaToggle", "Keyboard::Numpad7")} switches Sherpa ON / OFF.", Foreground = dim, FontSize = 9, Margin = new Thickness(0, 3, 0, 0) });
+        col.Children.Add(new TextBlock { Text = $"{PluginKeys.Label("sherpaToggle", "Keyboard::Numpad7")} Switches Sherpa On / Off.", Foreground = dim, FontSize = 9, Margin = new Thickness(0, 3, 0, 0) });
         return col;
     }
 

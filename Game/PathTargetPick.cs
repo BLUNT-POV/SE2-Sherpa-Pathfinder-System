@@ -108,12 +108,12 @@ internal static partial class WheelControl
             else
                 // GPS stops (user 2026-12-09): with a route running, a new point can replace it or join it.
                 Ask($"Route to {current.Name} is running. {name} ({dist}):", () => SetRoute(picked, dist),
-                    "GO THERE INSTEAD", "CANCEL", () => AddStop(picked), "ADD AS STOP");
+                    "Go There Instead", "Cancel", () => AddStop(picked), "Add as Stop");
         }
     }
 
     /// <summary>A small Yes / No panel on the overlay (clickable while the map is open).</summary>
-    private static void Ask(string question, Action yes, string yesLabel = "YES", string noLabel = "NO", Action? alt = null, string? altLabel = null)
+    private static void Ask(string question, Action yes, string yesLabel = "Yes", string noLabel = "No", Action? alt = null, string? altLabel = null)
     {
         Dispatcher.UIThread.Post(() =>
         {
@@ -139,14 +139,14 @@ internal static partial class WheelControl
                         return b;
                     }
                     var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
-                    _askYesBtn = MakeButton("YES", Color.FromRgb(90, 210, 110), () => { var a = _askYes; HideAsk(); a?.Invoke(); });
+                    _askYesBtn = MakeButton("Yes", Color.FromRgb(90, 210, 110), () => { var a = _askYes; HideAsk(); a?.Invoke(); });
                     _askAltBtn = MakeButton("", Color.FromRgb(110, 190, 240), () => { var a = _askAlt; HideAsk(); a?.Invoke(); });
-                    _askNoBtn = MakeButton("NO", Color.FromRgb(200, 200, 200), HideAsk);
+                    _askNoBtn = MakeButton("No", Color.FromRgb(200, 200, 200), HideAsk);
                     buttons.Children.Add(_askYesBtn);
                     buttons.Children.Add(_askAltBtn);
                     buttons.Children.Add(_askNoBtn);
                     var stack = new StackPanel();
-                    stack.Children.Add(new TextBlock { Text = "PATHFINDER", FontSize = 11, Foreground = new SolidColorBrush(Color.FromRgb(170, 170, 170)) });
+                    stack.Children.Add(new TextBlock { Text = "Pathfinder", FontSize = 11, Foreground = new SolidColorBrush(Color.FromRgb(170, 170, 170)) });
                     stack.Children.Add(_askText);
                     stack.Children.Add(buttons);
                     _askPanel = new Border

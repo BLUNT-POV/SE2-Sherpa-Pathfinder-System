@@ -46,7 +46,7 @@ internal static partial class WheelControl
         {   // Proof the plugin runs (user 2026-12-09), once per world load.
             _announcedScene = server;
             Log.Write("World loaded: Sherpa running.");
-            Toast("Sherpa loaded - sit in a wheeled vehicle to use it", 6);
+            Toast("Sherpa Loaded - Sit in a Wheeled Vehicle to Use It", 6);
         }
         long now = Environment.TickCount64;
         if (now - _antiRollAtMs < 50)
@@ -247,7 +247,7 @@ internal static partial class WheelControl
             serverCopy.Loaded = false;
         _seatScanMs = 0;
         Log.Write($"Auto setup: {how} on '{seated.Name}' - cockpit '{old}' tagged {tag}; vehicle is set up.");
-        Toast($"'{seated.Name}' set up (cockpit tagged {tag})", 4);
+        Toast($"'{seated.Name}' Set Up (Cockpit Tagged {tag})", 4);
     }
 
     /// <summary>

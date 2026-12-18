@@ -47,7 +47,7 @@ internal static partial class WheelControl
         ResetJourneyPhase();
         _target = target;
         Log.Write($"Pathfinder: destination '{target.Name}' ({dist}) at {target.Position}.");
-        Toast($"ROUTE SET   {target.Name}", 3);
+        Toast($"Route Set   {target.Name}", 3);
         SaveRoute(force: true);
     }
 
@@ -63,7 +63,7 @@ internal static partial class WheelControl
         PathTarget[] rest = _nextStops;
         if (1 + rest.Length >= Math.Max(1, WheelRules.Settings.MaxStops))
         {
-            Toast($"ROUTE FULL ({WheelRules.Settings.MaxStops} stops) - remove one first", 4);
+            Toast($"Route Full ({WheelRules.Settings.MaxStops} Stops) - Remove One First", 4);
             return;
         }
         // Sequence: vehicle -> current -> rest...; try every gap and the end.
@@ -90,7 +90,7 @@ internal static partial class WheelControl
         string where = bestGap == seq.Count ? $"after {all[^2].Name}" : $"on the way, before {all[bestGap].Name}";
         ApplyRouteList(all);
         Log.Write($"Pathfinder: stop '{stop.Name}' added ({where}, +{bestCost / 1000:F2} km); {all.Count} stops: {string.Join(" > ", all.Select(s => s.Name))}.");
-        Toast($"STOP ADDED: {stop.Name} ({where})", 4);
+        Toast($"Stop Added: {stop.Name} ({where})", 4);
     }
 
     private static void RemoveStop(int index)
@@ -101,7 +101,7 @@ internal static partial class WheelControl
         string name = rest[index].Name;
         _nextStops = rest.Where((_, i) => i != index).ToArray();
         Log.Write($"Pathfinder: stop '{name}' removed.");
-        Toast($"STOP REMOVED: {name}", 3);
+        Toast($"Stop Removed: {name}", 3);
         SaveRoute(force: true);
     }
 
@@ -126,7 +126,7 @@ internal static partial class WheelControl
         _nextStops = Array.Empty<PathTarget>();
         ResetJourneyPhase();
         Log.Write($"Pathfinder: {why}.");
-        Toast("ROUTE CLEARED", 3);
+        Toast("Route Cleared", 3);
         SaveRoute(force: true);
     }
 
@@ -140,7 +140,7 @@ internal static partial class WheelControl
         if (rest.Length == 0)
         {
             Log.Write($"Pathfinder: arrived at '{reached.Name}'.");
-            Toast($"ARRIVED   {reached.Name}", 5);
+            Toast($"Arrived   {reached.Name}", 5);
             _target = null;
             ResetJourneyPhase();
             SaveRoute(force: true);
@@ -157,7 +157,7 @@ internal static partial class WheelControl
     }
 
     // ------------------------------------------------------------------ journey phases (user 2026-12-12)
-    // travel (long route) -> arrival zone (fine route to the point) -> ARRIVED -> [middle stop: WAIT for the continue key]
+    // travel (long route) -> arrival zone (fine route to the point) -> Arrived -> [middle stop: WAIT for the continue key]
     // -> departure (fine route to the zone edge) -> travel to the next stop. The journey belongs to the player: any
     // Sherpa vehicle resumes it; only closing the GPS (or the last arrival) ends it.
     private static readonly DigitalInput ContinueKey = PluginKeys.Get("routeContinue", "Keyboard::Numpad2");
@@ -209,7 +209,7 @@ internal static partial class WheelControl
         if (rest.Length == 0)
         {   // the next stops were removed while waiting: this is the last one
             Log.Write($"Pathfinder: arrived at '{stop.Name}' (no stops left).");
-            Toast($"ARRIVED   {stop.Name}", 5);
+            Toast($"Arrived   {stop.Name}", 5);
             _target = null;
             ResetJourneyPhase();
             SaveRoute(force: true);
@@ -239,7 +239,7 @@ internal static partial class WheelControl
         if (now - _waitToastMs > 2500)
         {   // a toast replaces the last one, so repeating it keeps the banner up
             _waitToastMs = now;
-            Toast($"ARRIVED {stop.Name}  -  Press {PluginKeys.Label("routeContinue", "Keyboard::Numpad2")} to continue travel to {rest[0].Name}", 4);
+            Toast($"Arrived {stop.Name}  -  Press {PluginKeys.Label("routeContinue", "Keyboard::Numpad2")} to Continue to {rest[0].Name}", 4);
         }
     }
 
@@ -250,7 +250,7 @@ internal static partial class WheelControl
         if (why != null)
         {
             Log.Write($"Pathfinder: {why}.");
-            Toast(r.Length > 0 ? $"Departure {(why.StartsWith("departure cancelled") ? "cancelled" : "ended here")} - long route to {r[0].Name}" : "Departure ended", 4);
+            Toast(r.Length > 0 ? $"Departure {(why.StartsWith("departure cancelled") ? "Cancelled" : "Ended Here")} - Long Route to {r[0].Name}" : "Departure Ended", 4);
         }
         _departTarget = null;
         _departFrom = null;
@@ -277,11 +277,11 @@ internal static partial class WheelControl
         PathTarget[] r = _nextStops;
         if (r.Length == 0)
         {
-            Toast("Last stop - close its GPS to end the journey", 4);
+            Toast("Last Stop - Close Its GPS to End the Journey", 4);
             return;
         }
         Log.Write($"Pathfinder: stop '{current.Name}' skipped; next '{r[0].Name}'.");
-        Toast($"STOP SKIPPED: {current.Name} - now {r[0].Name}", 4);
+        Toast($"Stop Skipped: {current.Name} - Now {r[0].Name}", 4);
         _farRoute = null;
         _farFailedMs = 0;
         _zoneTarget = null;
@@ -321,7 +321,7 @@ internal static partial class WheelControl
                 _waitingAt = all[0];
             Log.Write($"Pathfinder: saved route resumed in '{vehicle}' (left by '{saved.Vehicle}'): {string.Join(" > ", all.Select(s => s.Name))}{(_waitingAt != null ? " (waiting at the first stop)" : "")}.");
             if (_waitingAt == null)
-                Toast($"Resuming route to {all[0].Name}{(all.Count > 1 ? $" (+{all.Count - 1} stops)" : "")}", 4);
+                Toast($"Resuming Route to {all[0].Name}{(all.Count > 1 ? $" (+{all.Count - 1} stops)" : "")}", 4);
         }
         catch (Exception e)
         {

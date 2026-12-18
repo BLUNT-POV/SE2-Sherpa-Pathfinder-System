@@ -91,7 +91,7 @@ internal sealed class CautionRule
         _lastPos = best.Pos;
         said.RemoveAll(a => (a.Pos - best.Pos).LengthSquared() < SameM * SameM);
         said.Add((best.Pos, now));
-        return $"CAUTION   {best.Kind} ahead, {bestM:F0} m";
+        return $"CAUTION   {best.Kind} Ahead, {bestM:F0} m";
 
         // Beside the line, or pointing neither along it nor at the stretch just ahead.
         bool OffLine()

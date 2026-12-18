@@ -240,7 +240,7 @@ internal static partial class WheelControl
         _dumpTo[n] = target;
         Log.Write($"Skid {(hard ? "HARD TURN" : "downhill turn")} '{n}': {speed:F1} m/s, steer held {heldS:F1} s -> rolling brake to {target:F1} m/s ({why}), then turn.");
         if (hard)
-            Toast("HARD TURN - SLOWING",Math.Clamp((speed - target) / DumpDecel + 0.5f, 1.5f, 6f));
+            Toast("Hard Turn - Slowing",Math.Clamp((speed - target) / DumpDecel + 0.5f, 1.5f, 6f));
         return true;
     }
 

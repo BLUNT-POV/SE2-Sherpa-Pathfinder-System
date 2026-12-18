@@ -1,7 +1,12 @@
 ﻿namespace SE2Drivetrain;
 
 /// <summary>What one vehicle can drive (degrees, metres). From its own tip limits, capped by settings.</summary>
-internal readonly record struct PathLimits(float ClimbDeg, float DescendDeg, float TiltDeg, float DropM, float Soft);
+internal readonly record struct PathLimits(float ClimbDeg, float DescendDeg, float TiltDeg, float DropM, float Soft)
+{
+    /// <summary>Near line only (user 2026-12-17): side slopes past TiltDeg up to here are allowed when there is no easier way. 0 = none.</summary>
+    public float TiltMaxDeg { get; init; }
+    public float TiltWall => Math.Max(TiltDeg, TiltMaxDeg);
+}
 
 /// <summary>
 /// Pathfinder stage 1 (user 2026-12-06): the route line. A grid of ground heights ahead of the vehicle
@@ -38,6 +43,7 @@ internal static class PathRules
         // tilt, bend or bump costs there, so the line never wanders off it to dodge ordinary terrain. It
         // leaves them only where a cell is beyond the vehicle's limits (drop, too steep, tipping, no ground,
         // a building or vehicle), and then off-route cells cost extra so it rejoins quickly.
+        const float SideSlopeCost = 12f;   // x run: a long way round on easier ground wins
         const int M = 5;   // moves: ahead, ahead-left, ahead-right, left, right
         ReadOnlySpan<(int Dr, int Dc)> moves = stackalloc (int, int)[] { (1, 0), (1, -1), (1, 1), (0, -1), (0, 1) };
         int n = cols * rows;
@@ -113,14 +119,14 @@ internal static class PathRules
                     if (!float.IsNaN(a) && !float.IsNaN(b))
                         tilt = Deg(MathF.Abs(a - b), 2 * cell);
                 }
-                if (tilt > lim.TiltDeg)
+                if (tilt > lim.TiltWall)
                     continue;
                 bool hard = slope > slopeLimit * lim.Soft || tilt > lim.TiltDeg * lim.Soft;
-                float signed = rise / run;
+                float signed = rise / run, lastResort = tilt > lim.TiltDeg ? run * SideSlopeCost : 0f;
                 if (follow && prefer != null && prefer.Contains(nk))
                 {
                     // On the route: drivable is all that counts.
-                    float onRoute = c + run * (0.3f + (hard ? hardCost : 0f));
+                    float onRoute = c + run * (0.3f + (hard ? hardCost : 0f)) + lastResort;
                     int os = nk * M + nm;
                     if (onRoute < cost[os])
                     {
@@ -132,7 +138,7 @@ internal static class PathRules
                     }
                     continue;
                 }
-                float step = run * (1f + 3f * Sq(slope / slopeLimit) + 3f * Sq(tilt / lim.TiltDeg)) + (dr == 0 ? 1.5f : 0f);
+                float step = run * (1f + 3f * Sq(slope / slopeLimit) + 3f * Sq(tilt / lim.TiltDeg)) + lastResort + (dr == 0 ? 1.5f : 0f);
                 if (follow)
                     step += run * 2f;   // off the route: only worth it around something undrivable
                 if (prefer != null && prefer.Contains(nk))
@@ -181,10 +187,10 @@ internal static class PathRules
     /// metre dearer, so it goes through or round hills by the cheapest sensible way, not across the planet.
     /// 8 moves, A* to the goal cell. Steps beyond the limits are walls; past Soft x a limit (orange) cost
     /// hardCost x run extra. If the goal can't be reached: the path to the reachable cell nearest the goal,
-    /// reached = false. Cell indices r * cols + c.
+    /// reached = false. minRow: never goes back behind that row. Cell indices r * cols + c.
     /// </summary>
     public static List<int>? PlanArea(float[] h, int cols, int rows, int start, int goal, PathLimits lim, bool[]? blocked,
-        out bool[] harder, out bool reached, float cell, float hardCost, float[]? nearCost = null)
+        out bool[] harder, out bool reached, float cell, float hardCost, float[]? nearCost = null, int minRow = 0)
     {
         int n = cols * rows;
         harder = new bool[n];
@@ -218,7 +224,7 @@ internal static class PathRules
             foreach (var (dr, dc) in moves)
             {
                 int nr = r + dr, nc = col + dc;
-                if (nr < 0 || nr >= rows || nc < 0 || nc >= cols)
+                if (nr < minRow || nr >= rows || nc < 0 || nc >= cols)
                     continue;
                 int nk = nr * cols + nc;
                 if (done[nk])
@@ -304,7 +310,7 @@ internal static class PathRules
             (int sr1, int sc1, int sr2, int sc2) = (nr, nc - 1, nr, nc + 1);
             float a = h[sr1 * cols + sc1], b = h[sr2 * cols + sc2];
             float tilt = !float.IsNaN(a) && !float.IsNaN(b) ? Deg(MathF.Abs(a - b), 2 * cell) : 0f;
-            if (tilt > lim.TiltDeg) { why ??= $"tilt {tilt:F0} deg at {at} (limit {lim.TiltDeg:F0})"; continue; }
+            if (tilt > lim.TiltWall) { why ??= $"tilt {tilt:F0} deg at {at} (limit {lim.TiltWall:F0})"; continue; }
             return null;
         }
         return why ?? (edge ? "edge of the survey" : "route leaves the strip");
@@ -378,7 +384,7 @@ internal static class PathRules
     public readonly record struct Hazard(int Row, int Col, int DirRow, int DirCol, bool Hole, bool Bank = false)
     {
         /// <summary>Short name for notices: Hole / Drop / Steep bank.</summary>
-        public string Kind => Bank ? "Steep bank" : Hole ? "Hole" : "Drop";
+        public string Kind => Bank ? "Steep Bank" : Hole ? "Hole" : "Drop";
     }
 
     /// <summary>
