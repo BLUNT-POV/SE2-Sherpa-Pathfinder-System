@@ -173,6 +173,8 @@ short steep bits. The limits assume firm ground; they don't know sand from rock.
 
 ### Specs & Metrics [Num9]
 
+![The Specs & Metrics panel after a drive](docs/specs-metrics.webp)
+
 - **Lagometer** (top, for testing): a line graph of frame time, Pathfinder scan time and draw time. Its headline says
   whether lag comes from Sherpa (and which part: ray scanning, route planning, hazard search, hazard shapes
   or drawing) or from outside Sherpa (game / graphics).
