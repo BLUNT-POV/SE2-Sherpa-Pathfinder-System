@@ -129,6 +129,7 @@ from where you are. To steer the route yourself, add a GPS point as a stop along
    - While seated, open the map, find the GPS list and click your point.
    - A Pathfinder question appears ("Set Pathfinder route to ...?"). Click Yes.
      With a route already set you can choose Add as Stop or Go There Instead (up to 10 stops).
+     Closing the map (Esc) with a question open cancels it; the route stays as it was.
    - "Route Ready" when the route is planned.
    - If no way all the way to the destination is found, the line goes forward as far as it
      can, and is planned again as you drive. It only doubles back when that leads all the way.

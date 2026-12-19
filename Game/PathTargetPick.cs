@@ -27,7 +27,8 @@ internal static partial class WheelControl
     private static TextBlock? _askText;
     private static Action? _askYes, _askAlt;
     private static Button? _askYesBtn, _askAltBtn, _askNoBtn;
-    private static DispatcherTimer? _askTimer;
+    private static DispatcherTimer? _askTimer, _askWatch;
+    private static bool _askMapSeen;
     private static GPSMarker? _askedMarker;
     private static long _askedMs;
     private static int _selectLogs;
@@ -159,6 +160,8 @@ internal static partial class WheelControl
                     layer.Children.Add(_askPanel);
                     _askTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(20) };
                     _askTimer.Tick += (_, _) => HideAsk();
+                    _askWatch = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+                    _askWatch.Tick += (_, _) => WatchAskMap();
                 }
                 _askText!.Text = question;
                 _askYes = yes;
@@ -175,6 +178,8 @@ internal static partial class WheelControl
                 Canvas.SetTop(_askPanel, Math.Max(0, h * 0.66));
                 _askTimer!.Stop();
                 _askTimer.Start();
+                _askMapSeen = TerminalOpen();
+                _askWatch!.Start();
             }
             catch (Exception ex)
             {
@@ -183,11 +188,31 @@ internal static partial class WheelControl
         });
     }
 
+    /// <summary>
+    /// Ten times a second while a question is open: the map / terminal has closed (Esc or its key), so the question closes
+    /// too and counts as cancelled, the route stays as it was (user 2026-12-18). Uses the same check that hides the Gauge on
+    /// the map; a hook on the game's OnTerminalClosed did not close it in game (2026-12-18).
+    /// </summary>
+    private static void WatchAskMap()
+    {
+        if (TerminalOpen())
+        {
+            _askMapSeen = true;
+            return;
+        }
+        if (!_askMapSeen)
+            return;   // never seen open: the check doesn't work here, leave it to the buttons and the 20 s timer
+        HideAsk();
+        _askedMarker = null;   // the same point may be picked again right away
+        Log.Write("Pathfinder: the map closed with a question open - cancelled, route unchanged.");
+    }
+
     private static void HideAsk()
     {
         if (_askPanel is { IsVisible: true })
             ClearGpsSelection();
         _askTimer?.Stop();
+        _askWatch?.Stop();
         _askYes = null;
         _askAlt = null;
         if (_askPanel != null)
