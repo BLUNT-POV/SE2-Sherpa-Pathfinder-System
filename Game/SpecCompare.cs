@@ -52,17 +52,15 @@ internal static partial class WheelControl
     private static string CompareKey() =>
         $"{_didSkids},{_didTipSaves},{_didDescents},{_didClimbs},{_didReplans},{_didStops},{(int)(_routeM / 100)};" + CapKey();
 
-    private static IBrush? _cmpLearning;   // made on first use, UI thread only (see ChartOnBrush)
-    private static IBrush CmpLearning => _cmpLearning ??= new SolidColorBrush(Color.FromRgb(255, 190, 60));
-    private const double VBarH = 48, VBarW = 22;
+    private const double VBarH = 30, VBarW = 22;
 
     /// <summary>UI thread: the whole metrics panel body (grouped bars + listing).</summary>
     private static Control BuildCompare()
     {
         var col = new StackPanel { Spacing = 2 };
-        IBrush dim = _keyDim ?? Brushes.Gray, text = _keyText ?? Brushes.White;
+        IBrush label = _keyLabel ?? Brushes.Gray, text = _keyText ?? Brushes.White;
 
-        col.Children.Add(new TextBlock { Text = "Sherpa Detected and Activated - This Session", Foreground = text, FontSize = 10, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 2, 0, 0) });
+        col.Children.Add(new TextBlock { Text = "Sherpa Detected and Activated - This Session", Foreground = text, FontSize = 11, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 0, 0, 2) });
         double km = _routeM / 1000.0;
         (string Group, (string Name, double N, string Text)[] Bars)[] groups =
         {
@@ -70,21 +68,20 @@ internal static partial class WheelControl
             ("Hills", new[] { ("Descents Held", (double)_didDescents, _didDescents.ToString()), ("Climbs Helped", _didClimbs, _didClimbs.ToString()) }),
             ("Navigation", new[] { ("Hazards Avoided", (double)_didReplans, _didReplans.ToString()), ("Stops Reached", _didStops, _didStops.ToString()), ("km on Route", km, km.ToString("0.0")) }),
         };
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16 };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 20 };
         foreach (var (group, bars) in groups)
         {
             var g = new StackPanel { Spacing = 1 };
-            g.Children.Add(new TextBlock { Text = group, Foreground = dim, FontSize = 9, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center });
+            g.Children.Add(new TextBlock { Text = group, Foreground = label, FontSize = 10, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center });
             var gr = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
             foreach (var (name, n, txt) in bars)
-                gr.Children.Add(Column(name, new[] { (n, Math.Max(5, n), ChartOnBrush, txt) }, dim, text, 52));   // own scale per bar: counts differ in kind
+                gr.Children.Add(Column(name, new[] { (n, Math.Max(5, n), ChartOnBrush, txt) }, label, text, 58));   // own scale per bar: counts differ in kind
             g.Children.Add(gr);
             row.Children.Add(g);
         }
         col.Children.Add(row);
 
         col.Children.Add(BuildCapTable());
-        col.Children.Add(new TextBlock { Text = $"{PluginKeys.Label("sherpaToggle", "Keyboard::Numpad7")} Switches Sherpa On / Off.", Foreground = dim, FontSize = 9, Margin = new Thickness(0, 3, 0, 0) });
         return col;
     }
 
@@ -96,7 +93,7 @@ internal static partial class WheelControl
         foreach (var (value, max, colour, txt) in bars)
         {
             var bar = new StackPanel { Width = VBarW, Spacing = 1 };
-            bar.Children.Add(new TextBlock { Text = txt, Foreground = text, FontSize = 9, HorizontalAlignment = HorizontalAlignment.Center });
+            bar.Children.Add(new TextBlock { Text = txt, Foreground = text, FontSize = 10, HorizontalAlignment = HorizontalAlignment.Center });
             double h = max <= 0 || value <= 0 ? 0 : Math.Max(2, VBarH * Math.Min(1, value / max));
             bar.Children.Add(new Border
             {
@@ -106,7 +103,7 @@ internal static partial class WheelControl
             row.Children.Add(bar);
         }
         col.Children.Add(row);
-        col.Children.Add(new TextBlock { Text = label, Foreground = dim, FontSize = 9, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Center });
+        col.Children.Add(new TextBlock { Text = label, Foreground = dim, FontSize = 10, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap, HorizontalAlignment = HorizontalAlignment.Center });
         return col;
     }
 }

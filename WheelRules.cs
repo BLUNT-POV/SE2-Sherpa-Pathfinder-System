@@ -68,6 +68,8 @@ internal sealed class WheelSettings
     /// falling to HdCapSteep at HdSteepDeg and beyond; HdSteerLoss less with full steering. Sherpa ON only.
     /// </summary>
     public bool HillDescent { get; set; } = true;
+    /// <summary>Pathfinder's white posts along hazard edges (user 2026-12-18: on / off, Num*).</summary>
+    public bool GuardPosts { get; set; } = true;
     /// <summary>GPS stops on one Pathfinder route (user 2026-12-09: soft cap, readability not performance).</summary>
     public int MaxStops { get; set; } = 10;
     public float HdCapGentle { get; set; } = 12f;
@@ -312,6 +314,25 @@ internal static class WheelRules
         Setting.Inverted => -throttle,
         _ => throttle,
     };
+
+    /// <summary>White posts on / off, kept for the next start: only this one entry of settings.json is touched.</summary>
+    public static void SaveGuardPosts(bool on)
+    {
+        Settings.GuardPosts = on;
+        try
+        {
+            string path = Path.Combine(Path.GetDirectoryName(typeof(WheelRules).Assembly.Location) ?? ".", "settings.json");
+            var all = (File.Exists(path) ? System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path)) as System.Text.Json.Nodes.JsonObject : null)
+                ?? new System.Text.Json.Nodes.JsonObject();
+            all[nameof(WheelSettings.GuardPosts)] = on;
+            File.WriteAllText(path, all.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            Log.Write($"White posts {(on ? "on" : "off")}.");
+        }
+        catch (Exception ex)
+        {
+            Log.Write($"White posts {(on ? "on" : "off")}, not saved for the next start ({ex.Message}).");
+        }
+    }
 
     /// <summary>Call ~1 Hz: writes settings.json with defaults if missing, reloads it when edited.</summary>
     public static void ReloadSettingsIfChanged()

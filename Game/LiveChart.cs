@@ -17,7 +17,7 @@ internal static partial class WheelControl
     private static readonly DigitalInput ChartKey = PluginKeys.Get("infoPanel", "Keyboard::Numpad9");
     private static bool _chartWasDown;
     private static volatile bool _chartOn;
-    private const double ChartW = 300;
+    private const double ChartW = 466;
 
     private static Border? _chartPanel;
     // Made on first use (UI thread). A static Avalonia brush is built when the plugin loads, before the
@@ -39,14 +39,19 @@ internal static partial class WheelControl
         _chartWasDown = down;
     }
 
-    private static Border BuildChart(IBrush text, IBrush dim, IBrush plate)
+    private static Border BuildChart(IBrush text, IBrush plate)
     {
         // Info panel (user 2026-12-12): vehicle specs on top, Sherpa metrics below, one panel on Numpad9.
-        var col = new StackPanel { Spacing = 2, MinWidth = ChartW };
-        col.Children.Add(BuildLagMeter(text, dim));   // user 2026-12-14: Lagometer on top, specs etc. below (LagMeter.cs)
+        var col = new StackPanel { MinWidth = ChartW };
+        col.Children.Add(BuildLagMeter(text));   // user 2026-12-14: Lagometer on top, specs etc. below (LagMeter.cs)
         if (_specList != null)
+        {
+            _specList.Margin = new Thickness(0, SectionGap, 0, 0);
             col.Children.Add(_specList);
-        col.Children.Add(new TextBlock { Text = "Sherpa Metrics", Foreground = text, FontSize = 11, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 6, 0, 0) });
+        }
+        Control metrics = SectionHead("Sherpa Metrics");
+        metrics.Margin = new Thickness(0, SectionGap, 0, 3);
+        col.Children.Add(metrics);
         col.Children.Add(_cmpHost = new StackPanel());
         _cmpShown = "";
         return new Border

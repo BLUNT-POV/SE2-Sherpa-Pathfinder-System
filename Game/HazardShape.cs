@@ -4,23 +4,15 @@ using SE2Core;
 
 namespace SE2Drivetrain.Game;
 
-/// <summary>
-/// Where a strip's survey lies (its frame and size), so the circle skips what the strip draws already.
-/// </summary>
-internal sealed record HazardArea(Vector3D Origin, Vector3 Fwd, Vector3 Right, int StartCol, int Rows, int Cols)
-{
-    public bool Contains(Vector3D p)
-    {
-        Vector3 d = (Vector3)(p - Origin);
-        float r = d.Dot(Fwd) / PathRules.Cell, c = d.Dot(Right) / PathRules.Cell + StartCol;
-        return r >= -0.5f && r <= Rows - 0.5f && c >= -0.5f && c <= Cols - 0.5f;
-    }
-}
-
-/// <summary>A rock under a blanket net: middle and reach (m). Where the circle has one, the strip leaves it to the circle.</summary>
+/// <summary>A rock under a blanket net: middle and reach (m), with its own lines (a rock is drawn or redrawn whole).</summary>
 internal sealed record HazardRock(Vector3D Middle, float Reach)
 {
     /// <summary>The red ring: metres from the middle, all round from RowWay towards ColWay.</summary>
+    public Vector3D[] Rim { get; init; } = Array.Empty<Vector3D>();
+    public Vector3D[] Mesh { get; init; } = Array.Empty<Vector3D>();
+    /// <summary>The tiles it lies on, and its own squares counted from the first grid.</summary>
+    public HashSet<(int R, int C)> Tiles { get; init; } = new();
+    public HashSet<(int R, int C)> Cells { get; init; } = new();
     public float[] Ring { get; init; } = Array.Empty<float>();
     public Vector3 RowWay { get; init; }
     public Vector3 ColWay { get; init; }
@@ -40,51 +32,56 @@ internal sealed record HazardRock(Vector3D Middle, float Reach)
 }
 
 /// <summary>
-/// The world look of hazards (user decisions 2026-12-14, stage 1): a thick red RIM line with glow joined along each
-/// edge, a darker red NET of triangles hung from the rim down the wall (nearest few hazards, banks rim only),
-/// a blanket net over rocks, and a GUARD RAIL on the rims near the vehicle. Pairs of world points.
-/// Immutable: built by the server step, drawn by the client.
+/// The world look of hazards (user decisions 2026-12-14, stage 1): a red RIM line with glow joined along each
+/// edge, a darker red NET of triangles hung from the rim down the wall,
+/// a blanket net over rocks, and white POSTS along the rims. Pairs of world points.
+/// Immutable: put together by the server step from the tiles (HazardCircle.cs), drawn by the client.
 /// </summary>
-internal sealed record HazardDraw(Vector3D[] Rim, Vector3D[] Mesh, Vector3D[] Rail, Vector3 Up, HazardArea? Area = null)
+internal sealed record HazardDraw(Vector3D[] Rim, Vector3D[] Mesh, Vector3D[] Rail)
 {
     public HazardRock[] Rocks { get; init; } = Array.Empty<HazardRock>();
     /// <summary>Per Mesh point: metres below the top edge the curtain hangs from (it fades out on the way down).</summary>
     public float[] MeshDown { get; init; } = Array.Empty<float>();
-    /// <summary>Dashes round difficult climbs (SteepSlope.cs; circle only).</summary>
+    /// <summary>Dashes round difficult ground (SteepSlope.cs).</summary>
     public Vector3D[] Steep { get; init; } = Array.Empty<Vector3D>();
-    public static readonly HazardDraw Empty = new(Array.Empty<Vector3D>(), Array.Empty<Vector3D>(), Array.Empty<Vector3D>(), Vector3.Zero);
 }
+
+/// <summary>One build: pairs of world points; Low = per pair, an edge lower on a cliff (shown only from down there). Rocks carry their own.</summary>
+internal sealed record HazardBuild(List<Vector3D> Rim, List<bool> RimLow, List<Vector3D> Mesh, List<float> MeshDown, List<Vector3D> Rail, List<bool> RailLow, HazardRock[] Rocks);
 
 internal static class HazardShape
 {
-    private const int RimMax = 900, MeshMax = 4000, MeshRims = 12, RailMax = 600;
+    private const int MeshMax = 16000;
     private static readonly (int, int)[] Sides = { (0, 1), (1, 0), (0, -1), (-1, 0) }, Corners = { (1, 1), (1, -1), (-1, 1), (-1, -1) };
-    private const float NearM = 60f, RailStepM = 4f, RailHighM = 2.5f, FlatM = 1f, LowerM = 10f;
+    private const float NetStepM = 5f, RailStepM = 4f, RailHighM = 2.5f, FlatM = 1f, LiftM = 0.3f;
+    /// <summary>An edge this far under another one is a lower edge (m).</summary>
+    public const float LowerM = 10f;
     private const int LowerReach = (int)(60f / PathRules.Cell);
 
     /// <summary>
     /// FAR BELOW (user 2026-12-18: rings and lines low on a cliff face while parked on top): a spot further down than a 35 deg
-    /// line from the vehicle can only be reached by falling, so nothing is drawn there. Closer to its level it shows again.
-    /// Looks only: the route and the CAUTION notices know every edge.
+    /// line from the vehicle can only be reached by falling, so nothing is shown there. Closer to its level it shows again.
+    /// Looks only: the route and the CAUTION notices know every edge. Metres: how far below, how far away over the ground.
     /// </summary>
-    public static bool FarBelow(float vehH, float spotH, int dr, int dc)
-        => vehH - spotH >= LowerM && vehH - spotH > 0.7f * PathRules.Cell * MathF.Sqrt(dr * dr + dc * dc);
+    public static bool FarBelow(double belowM, double awayM) => belowM >= LowerM && belowM > 0.7 * awayM;
 
     /// <summary>The last Build's rock checks, for the log (server thread).</summary>
     public static string RockNote = "";
+    /// <summary>Where red lines stop within 60 m and why, for the log: square + text (server thread).</summary>
+    public static readonly List<(int R, int C, string Text)> EndNotes = new();
 
     /// <summary>
     /// point(row, col, height) = world point on the grid's frame. edges = every hazard edge cell (FindHazards allEdges).
-    /// (vehR, vehC) = the vehicle's square (clamped into the grid).
+    /// (vehR, vehC) = the vehicle's square (clamped into the grid). (absR, absC) = how far the grid has moved (TileLine.cs).
+    /// want = the tiles to draw; grows to take in whole rocks. Lines further than 2 tiles from those are left out.
+    /// known = the rocks drawn now.
     /// </summary>
-    public static HazardDraw Build(float[] h, int cols, int rows, List<PathRules.Hazard> edges,
-        Func<float, float, float, Vector3D> point, Vector3 up, int vehR, int vehC, float bigDrop, float wallStepM, HazardArea? area = null, HazardRock[]? known = null)
+    public static HazardBuild Build(float[] h, int cols, int rows, List<PathRules.Hazard> edges,
+        Func<float, float, float, Vector3D> point, Vector3 up, int vehR, int vehC, float wallStepM,
+        int absR, int absC, HashSet<(int R, int C)> want, List<HazardRock> known)
     {
-        if (edges.Count == 0)
-            return HazardDraw.Empty with { Up = up, Area = area };
         vehR = Math.Clamp(vehR, 0, rows - 1);
         vehC = Math.Clamp(vehC, 0, cols - 1);
-
         // One edge per cell (FindHazards stops at the first direction found).
         var at = new Dictionary<int, PathRules.Hazard>(edges.Count);
         foreach (PathRules.Hazard z in edges)
@@ -117,7 +114,7 @@ internal static class HazardShape
         for (int i = 0; i < list.Count; i++)
             cellOf[list[i].Row * cols + list[i].Col] = i + 1;
         var grouped = new bool[list.Count];
-        var groups = new List<(List<PathRules.Hazard> Cells, int NearSq)>();
+        var groups = new List<(List<PathRules.Hazard> Cells, float High)>();
         for (int s = 0; s < list.Count; s++)
         {
             if (grouped[s])
@@ -126,12 +123,12 @@ internal static class HazardShape
             var queue = new Queue<int>();
             queue.Enqueue(s);
             grouped[s] = true;
-            int best = int.MaxValue;
+            float best = float.MinValue;
             while (queue.Count > 0)
             {
                 PathRules.Hazard z = list[queue.Dequeue()];
                 cells.Add(z);
-                best = Math.Min(best, NearSq(z));
+                best = Math.Max(best, h[z.Row * cols + z.Col]);
                 for (int r = Math.Max(0, z.Row - Near); r <= Math.Min(rows - 1, z.Row + Near); r++)
                     for (int c = Math.Max(0, z.Col - Near); c <= Math.Min(cols - 1, z.Col + Near); c++)
                         if (cellOf[r * cols + c] is int n and > 0 && !grouped[n - 1])
@@ -142,45 +139,47 @@ internal static class HazardShape
             }
             groups.Add((cells, best));
         }
-        groups.Sort((a, b) => a.NearSq.CompareTo(b.NearSq));
+        groups.Sort((a, b) => b.High.CompareTo(a.High));   // highest first, wherever the vehicle is (user 2026-12-18: draw once)
         int NearSq(PathRules.Hazard z) => (z.Row - vehR) * (z.Row - vehR) + (z.Col - vehC) * (z.Col - vehC);
 
-        // RIM, nearest hazards first: each chain of top squares as one joined line; straight, even stretches = one segment.
         var rim = new List<Vector3D>();
+        var rimLow = new List<bool>();
         var mesh = new List<Vector3D>();
         var meshDown = new List<float>();
-        var net = new HazardNet(h, cols, rows, wallStepM, point, mesh, 2 * MeshMax, meshDown);
+        var rail = new List<Vector3D>();
+        var railLow = new List<bool>();
+        var net = new HazardNet(h, cols, rows, wallStepM, point, mesh, 2 * MeshMax, meshDown, absR, absC);
         var rocks = new List<HazardRock>();
         var underBlanket = new HashSet<int>();   // squares of the rocks done
         RockNote = "";
-        // GUARD RAIL (user 2026-12-15, replaces the beacons seen through hills): white posts (no rail: extra lines) along every rim.
-        // Drawn like any solid thing: ground in front hides it.
-        var rail = new List<Vector3D>();
-        void GuardRail(List<PathRules.Hazard> line)
-        {   // the whole rim, not only the part near the vehicle (user 2026-12-15: "some posts but not all")
-            float step = RailStepM;
-            for (int i = 0; i < line.Count && rail.Count < 2 * RailMax; i++)
-            {
-                if (i > 0)
-                    step += MathF.Sqrt(Gap(line[i], line[i - 1])) * PathRules.Cell;
-                if (i < line.Count - 1 && step < RailStepM - 0.1f)
-                    continue;
-                step = 0f;
-                Vector3D foot = RimPoint(line[i]);
-                rail.Add(foot); rail.Add(foot + (Vector3D)(up * RailHighM));
-            }
+        EndNotes.Clear();
+
+        // Rocks first: a rock is drawn whole, so every tile of one that is touched is drawn anew.
+        var open = groups.Where(g => !Rock(g.Cells)).Select(g => g.Cells).ToList();
+        for (bool more = true; more;)
+        {
+            more = false;
+            foreach (HazardRock k in rocks.Concat(known))
+                if (k.Tiles.Overlaps(want) && !k.Tiles.IsSubsetOf(want))
+                {
+                    want.UnionWith(k.Tiles);
+                    more = true;
+                }
         }
+        var nearTiles = new HashSet<(int, int)>();
+        foreach (var (r, c) in want)
+            for (int y = -2; y <= 2; y++)
+                for (int x = -2; x <= 2; x++)
+                    nearTiles.Add((r + y, c + x));
+        bool Close(PathRules.Hazard z) => nearTiles.Contains(TileLine.Of(z.Row, z.Col, absR, absC));
+
         // LOWER EDGES (user 2026-12-17: "the lower crestmarkers don't really mean anything"): an edge on the face below a higher
-        // top edge gets no red line and no posts while the vehicle is well above it; the curtain just runs on over it.
-        // Down at that level it is a real drop again and drawn as usual. Looks only: the route knows every edge.
-        float vehH = h[vehR * cols + vehC];
-        bool Hidden(PathRules.Hazard z) => FarBelow(vehH, h[z.Row * cols + z.Col], z.Row - vehR, z.Col - vehC);
-        var tops = top.Values.Where(z => !z.Bank && !Hidden(z)).Select(z => (Z: z, H: h[z.Row * cols + z.Col])).ToList();
+        // top edge is marked Low: no red line and no posts while the vehicle is well above it; the curtain just runs on over it.
+        // Down at that level it is a real drop again and shown as usual. Looks only: the route knows every edge.
+        var tops = top.Values.Where(z => !z.Bank).Select(z => (Z: z, H: h[z.Row * cols + z.Col])).ToList();
         float CrestOver(PathRules.Hazard z)
         {   // height of the highest top edge this one lies under (45 deg or steeper up to it, within 60 m); NaN = none
             float hz = h[z.Row * cols + z.Col], best = float.NaN;
-            if (float.IsNaN(vehH) || vehH - hz < LowerM)
-                return best;
             foreach (var (t, ht) in tops)
             {
                 float rise = ht - hz;
@@ -196,15 +195,24 @@ internal static class HazardShape
             }
             return hz + best;
         }
-        var hang = new List<(List<PathRules.Hazard> Cells, bool Closed, int NearSq, float[]? Crests)>();
-        foreach (var (groupCells, _) in groups)
+        // RIM: each chain of top squares as one joined, rounded line.
+        var hang = new List<(List<PathRules.Hazard> Cells, bool Closed, float High, float[]? Crests)>();
+        foreach (List<PathRules.Hazard> groupCells in open)
         {
-            if (groupCells.All(Hidden) || Rock(groupCells))
+            if (!groupCells.Any(Close))
                 continue;
             var chains = Chains(groupCells, out var links);
             foreach (var (chain, closed) in chains)
+                if (!closed)
+                {
+                    NoteEnd(chain[^1], chain[Math.Max(0, chain.Count - 3)]);
+                    NoteEnd(chain[0], chain[Math.Min(chain.Count - 1, 2)]);
+                }
+            foreach (var (chain, closed) in chains)
             {
-                float[] over = chain.Select(CrestOver).ToArray();
+                if (!chain.Any(Close))
+                    continue;
+                float[] over = chain.Select(z => Close(z) ? CrestOver(z) : float.NaN).ToArray();
                 // Crumbs of red between two lower stretches go with them.
                 for (int i = 0; i < over.Length; i++)
                 {
@@ -216,33 +224,78 @@ internal static class HazardShape
                 }
                 for (int i = 0; i < chain.Count;)
                 {
-                    bool lower = !float.IsNaN(over[i]), hidden = !lower && Hidden(chain[i]);
+                    bool lower = !float.IsNaN(over[i]);
                     int j = i;
-                    while (j < chain.Count && !float.IsNaN(over[j]) == lower && (lower || Hidden(chain[j]) == hidden)) j++;
-                    if (hidden)
-                    {
-                        i = j;
-                        continue;
-                    }
+                    while (j < chain.Count && !float.IsNaN(over[j]) == lower) j++;
                     bool whole = j - i == chain.Count;
                     List<PathRules.Hazard> part = whole ? chain : chain.GetRange(i, j - i);
-                    if (!part.All(z => z.Bank))
-                        hang.Add((part, closed && whole, part.Min(NearSq), lower ? over[i..j] : null));
-                    if (!lower)
-                        RimLine(part, closed && whole, links);
+                    HangNear(part, closed && whole, lower ? over[i..j] : null);
+                    RimLine(part, closed && whole, links, lower);
                     i = j;
                 }
             }
         }
 
-        // NET on the walls of the nearest hole / drop rims, hung from the rim (HazardNet.cs). Banks: rim only.
-        // Top edges first, then the lower ones that carry a curtain on (as many again).
-        foreach (var (chain, closed, nearSq, crests) in hang.Where(k => k.Crests == null).OrderBy(k => k.NearSq).Take(MeshRims)
-            .Concat(hang.Where(k => k.Crests != null).OrderBy(k => k.NearSq).Take(MeshRims)))
+        // Why a red line stops (log): the ground one and two squares further along it.
+        void NoteEnd(PathRules.Hazard z, PathRules.Hazard before)
+        {
+            if (NearSq(z) > 30 * 30 || EndNotes.Count >= 40 || !Close(z))
+                return;
+            float dr = z.Row - before.Row, dc = z.Col - before.Col, l = MathF.Sqrt(dr * dr + dc * dc);
+            if (l < 0.5f) { dr = -z.DirCol; dc = z.DirRow; l = 1f; }
+            string note = "";
+            for (int k = 1; k <= 2; k++)
+            {
+                int r = z.Row + (int)MathF.Round(k * dr / l), c = z.Col + (int)MathF.Round(k * dc / l);
+                if (r < 2 || c < 2 || r >= rows - 2 || c >= cols - 2)
+                    return;
+                float q = h[r * cols + c], one = 0f, two = 0f, behind = 0f;
+                foreach (var (y, x) in Sides)
+                {
+                    float f1 = q - h[(r + y) * cols + c + x], f2 = q - h[(r + 2 * y) * cols + c + 2 * x];
+                    if (f2 > two) { two = f2; one = f1; behind = h[(r - y) * cols + c - x] - q; }
+                }
+                string what = !Edge(r, c, out PathRules.Hazard e) ? "not an edge" : !Top(r, c, out _) ? "edge, but lower on the same wall" : Joins(z, e) ? "edge of another line" : "edge facing the other way";
+                note += $"; {2 * k} m on: {what}, falls {one:F1} m in 2 m, {two:F1} m in 4 m ({MathF.Atan(two / (2f * PathRules.Cell)) * 180f / MathF.PI:F0} deg), ground behind {behind:+0.0;-0.0} m";
+            }
+            EndNotes.Add((z.Row + absR, z.Col + absC, $"red line ends {MathF.Sqrt(NearSq(z)) * PathRules.Cell:F0} m away ({z.Kind}){note}"));
+        }
+
+        // NET on the walls, hung from every rim (HazardNet.cs), steep banks too (user 2026-12-18: a certain crash as well).
+        // Top edges first, then the lower ones that carry a curtain on; highest first.
+        foreach (var (chain, closed, _, crests) in hang.Where(k => k.Crests == null).OrderByDescending(k => k.High)
+            .Concat(hang.Where(k => k.Crests != null).OrderByDescending(k => k.High)))
         {
             if (mesh.Count >= 2 * MeshMax)
                 break;
-            net.Hang(chain, closed, nearSq * PathRules.Cell * PathRules.Cell <= NearM * NearM ? 4f : 8f, crests);
+            net.Hang(chain, closed, NetStepM, crests);
+        }
+
+        // Only the stretches near the tiles wanted: a long cliff is not worked out from end to end each time.
+        void HangNear(List<PathRules.Hazard> part, bool closed, float[]? crests)
+        {
+            int n = part.Count, start = 0;
+            if (closed)
+            {
+                start = part.FindIndex(z => !Close(z));
+                if (start < 0)
+                {
+                    hang.Add((part, true, part.Max(z => h[z.Row * cols + z.Col]), crests));
+                    return;
+                }
+            }
+            for (int i = 0; i < n;)
+            {
+                int j = i;
+                while (j < n && Close(part[(start + j) % n])) j++;
+                if (j > i)
+                {
+                    var at = Enumerable.Range(start + i, j - i).Select(k => k % n).ToList();
+                    var cells = at.Select(k => part[k]).ToList();
+                    hang.Add((cells, false, cells.Max(z => h[z.Row * cols + z.Col]), crests == null ? null : at.Select(k => crests[k]).ToArray()));
+                }
+                i = j + 1;
+            }
         }
 
         // ROCKS (user 2026-12-15): a lump standing on its own, up to 60 m across and steep nearly all round, is ONE shape: the
@@ -420,50 +473,75 @@ internal static class HazardShape
                 float a = reach[(i + Ways - 1) % Ways], b = reach[i], c = reach[(i + 1) % Ways];
                 even[i] = Math.Max(b == 0f ? (a + c) / 2f : (a + 2f * b + c) / 4f, 1.5f);
             }
-            int near = cells.Min(NearSq);
-            net.Drape((float)cr, (float)cc, even, near * PathRules.Cell * PathRules.Cell <= NearM * NearM ? 4f : 8f, rim);
+            int near = cells.Min(NearSq), rim0 = rim.Count, mesh0 = mesh.Count;
+            net.Drape((float)cr, (float)cc, even, NetStepM, rim);
             float midH = h[(int)Math.Round(cr) * cols + (int)Math.Round(cc)];
             Vector3D middle = point((float)cr, (float)cc, midH);
+            var own1 = new HashSet<(int, int)>();
+            var tiles = new HashSet<(int, int)>();
+            for (int i = 0; i < part.Length; i++)
+                if (part[i])
+                {
+                    int r = r0 + i / w, c = c0 + i % w;
+                    own1.Add((r + absR, c + absC));
+                    for (int y = -2; y <= 2; y += 2)   // its red ring lies a little outside
+                        for (int x = -2; x <= 2; x += 2)
+                            tiles.Add(TileLine.Of(r + y, c + x, absR, absC));
+                }
             rocks.Add(new HazardRock(middle, (far + 2f) * PathRules.Cell + 6f)
             {
                 Ring = Array.ConvertAll(even, e => e * PathRules.Cell),
                 RowWay = Vector3.Normalize((Vector3)(point((float)cr + 1f, (float)cc, midH) - middle)),
                 ColWay = Vector3.Normalize((Vector3)(point((float)cr, (float)cc + 1f, midH) - middle)),
+                Rim = rim.GetRange(rim0, rim.Count - rim0).ToArray(),
+                Mesh = mesh.GetRange(mesh0, mesh.Count - mesh0).ToArray(),
+                Cells = own1, Tiles = tiles,
             });
+            rim.RemoveRange(rim0, rim.Count - rim0);
+            mesh.RemoveRange(mesh0, mesh.Count - mesh0);
+            meshDown.RemoveRange(mesh0, meshDown.Count - mesh0);
             if (RockNote.Length < 300) RockNote += $"{MathF.Sqrt(near) * PathRules.Cell:F0} m: BLANKET {size} squares, steep {100 * steep / Math.Max(1, round)} %; ";
             return true;
         }
 
-        void RimLine(List<PathRules.Hazard> chain, bool closed, Dictionary<int, List<PathRules.Hazard>> links)
+        void RimLine(List<PathRules.Hazard> chain, bool closed, Dictionary<int, List<PathRules.Hazard>> links, bool low)
         {
-            if (rim.Count >= 2 * RimMax)
-                return;
             if (chain.Count == 1)
             {   // a lone top square: a 2 m stroke along the edge so it still shows
                 PathRules.Hazard z = chain[0];
-                float sr = -z.DirCol * 0.5f, sc = z.DirRow * 0.5f, hz = h[z.Row * cols + z.Col] + 0.3f;
+                float sr = -z.DirCol * 0.5f, sc = z.DirRow * 0.5f, hz = h[z.Row * cols + z.Col] + LiftM;
                 rim.Add(point(z.Row + z.DirRow * 0.5f - sr, z.Col + z.DirCol * 0.5f - sc, hz));
                 rim.Add(point(z.Row + z.DirRow * 0.5f + sr, z.Col + z.DirCol * 0.5f + sc, hz));
+                rimLow.Add(low);
                 return;
             }
             // At an end that touches another rim (a branch), the line runs on to it.
             var line = new List<PathRules.Hazard>(chain);
-            if (closed)
-                line.Add(chain[0]);
-            else
+            if (!closed)
             {
                 if (Touch(chain[0], chain) is { } a) line.Insert(0, a);
                 if (Touch(chain[^1], chain) is { } b) line.Add(b);
             }
-            if (chain.Count >= 3)
-                GuardRail(line);
-            for (int a = 0; a < line.Count - 1 && rim.Count < 2 * RimMax;)
+            foreach (var run in TileLine.Runs(TileLine.Finer(Curve(h, cols, rows, line, closed), closed, h, cols, rows), absR, absC))
             {
-                int b = a + 1;
-                while (b + 1 < line.Count && Straight(line, a, b + 1))
-                    b++;
-                rim.Add(RimPoint(line[a])); rim.Add(RimPoint(line[b]));
-                a = b;
+                var p = TileLine.Straight(run, 0.1f);
+                for (int i = 1; i < p.Count; i++)
+                {
+                    rim.Add(point(p[i - 1].R, p[i - 1].C, p[i - 1].H + LiftM));
+                    rim.Add(point(p[i].R, p[i].C, p[i].H + LiftM));
+                    rimLow.Add(low);
+                }
+                // WHITE POSTS (user 2026-12-15, on / off since 12-18) along the whole rim. Drawn like any solid thing: ground in
+                // front hides them.
+                float len = TileLine.Length(run);
+                int posts = chain.Count < 3 || len < 0.5f * RailStepM ? 0 : Math.Max(1, (int)MathF.Round(len / RailStepM));
+                for (int i = 0; i < posts; i++)
+                {
+                    var (r, c, hp) = TileLine.Along(run, (i + 0.5f) * len / posts);
+                    Vector3D foot = point(r, c, hp + LiftM);
+                    rail.Add(foot); rail.Add(foot + (Vector3D)(up * RailHighM));
+                    railLow.Add(low);
+                }
             }
 
             PathRules.Hazard? Touch(PathRules.Hazard end, List<PathRules.Hazard> own)
@@ -474,25 +552,6 @@ internal static class HazardShape
                             return n;
                 return null;
             }
-        }
-
-        // Every square between a and b lies on the line from a to b (0.1 square, 0.3 m of height).
-        bool Straight(List<PathRules.Hazard> v, int a, int b)
-        {
-            (float R, float C, float H) P(PathRules.Hazard z) => (z.Row + z.DirRow * 0.5f, z.Col + z.DirCol * 0.5f, h[z.Row * cols + z.Col]);
-            var pa = P(v[a]); var pb = P(v[b]);
-            float dr = pb.R - pa.R, dc = pb.C - pa.C, len2 = dr * dr + dc * dc;
-            if (len2 < 0.01f)
-                return false;
-            for (int k = a + 1; k < b; k++)
-            {
-                var p = P(v[k]);
-                float t = ((p.R - pa.R) * dr + (p.C - pa.C) * dc) / len2;
-                if (t < 0f || t > 1f || MathF.Abs((p.R - pa.R) * dc - (p.C - pa.C) * dr) > 0.1f * MathF.Sqrt(len2)
-                    || MathF.Abs(pa.H + (pb.H - pa.H) * t - p.H) > 0.3f)
-                    return false;
-            }
-            return true;
         }
 
         // The rim squares of one hazard in order along the edge. A loop = a hole's rim.
@@ -637,8 +696,12 @@ internal static class HazardShape
             return true;
         }
 
-        return new HazardDraw(rim.ToArray(), mesh.ToArray(), rail.ToArray(), up, area) { Rocks = rocks.ToArray(), MeshDown = meshDown.ToArray() };
+        return new HazardBuild(rim, rimLow, mesh, meshDown, rail, railLow, rocks.ToArray());
     }
+
+    /// <summary>The rim through these squares (one point each), rounded: the 2 m squares must not show as steps (user 2026-12-18).</summary>
+    public static List<(float R, float C, float H)> Curve(float[] h, int cols, int rows, List<PathRules.Hazard> chain, bool closed)
+        => TileLine.Smooth(chain.Select(z => (z.Row + z.DirRow * 0.5f, z.Col + z.DirCol * 0.5f, h[z.Row * cols + z.Col])).ToList(), closed, 4, h, cols, rows);
 }
 
 internal static partial class WheelControl
@@ -646,46 +709,35 @@ internal static partial class WheelControl
     // ---------------------------------------------------------------- hazard drawing (client)
 
     private const float MeshAlpha = 85f;   // at the top edge (user 2026-12-17: less red; was 170)
+    // Widths on screen (user 2026-12-18: finer; were rim 4 in a glow of 10, net 2, posts 6, amber 5).
+    private const float RimW = 2.5f, RimGlowW = 6f, MeshW = 1.3f, PostW = 3.5f, SteepW = 3f;
     /// <summary>The curtain fades out on the way down.</summary>
     private static ColorSRGB MeshRed(float down) => new((byte)150, (byte)20, (byte)15, (byte)(MeshAlpha * Math.Clamp(1f - down / HazardNet.CurtainM, 0f, 1f)));
     private static readonly ColorSRGB PostWhite = new(255, 255, 255), SteepAmber = new(255, 170, 0);
 
-    /// <summary>Rim (glow + core; terrain hides it), net (thin, dark red), guard rail. Terrain hides all of it. rocks = blankets the circle draws.</summary>
-    private static void DrawHazards(UI3DSessionComponent ui, HazardDraw d, HazardArea? skip, HazardRock[]? rocks = null)
+    /// <summary>Rim (glow + core), net (thin, dark red), posts, amber dashes. Terrain hides all of it.</summary>
+    private static void DrawHazards(UI3DSessionComponent ui, HazardDraw d)
     {
-        // The strip's survey covers its own area, except the circle's rocks: those are the circle's, whole.
-        bool Skip(Vector3D m) => skip != null ? skip.Contains(m) && !Any(d.Rocks, m) : rocks != null && Any(rocks, m);
-        static bool Any(HazardRock[] list, Vector3D m)
-        {
-            foreach (HazardRock k in list)
-                if (k.Contains(m)) return true;
-            return false;
-        }
         for (int i = 0; i + 1 < d.Rim.Length; i += 2)
         {
-            if (Skip((d.Rim[i] + d.Rim[i + 1]) * 0.5))
-                continue;
-            Line(ui, d.Rim[i], RimGlow, d.Rim[i + 1], 10f);
-            Line(ui, d.Rim[i], RimRed, d.Rim[i + 1], 4f);
+            Line(ui, d.Rim[i], RimGlow, d.Rim[i + 1], RimGlowW);
+            Line(ui, d.Rim[i], RimRed, d.Rim[i + 1], RimW);
             _drawRim += 2;
         }
         for (int i = 0; i + 1 < d.Mesh.Length; i += 2)
         {
-            if (Skip((d.Mesh[i] + d.Mesh[i + 1]) * 0.5))
-                continue;
-            ui.DrawLine(d.Mesh[i], MeshRed(d.MeshDown[i]), d.Mesh[i + 1], MeshRed(d.MeshDown[i + 1]), 2f);
+            ui.DrawLine(d.Mesh[i], MeshRed(d.MeshDown[i]), d.Mesh[i + 1], MeshRed(d.MeshDown[i + 1]), MeshW);
             _drawLines++;
             _drawMesh++;
         }
-        for (int i = 0; i + 1 < d.Rail.Length; i += 2)
-        {
-            if (Skip((d.Rail[i] + d.Rail[i + 1]) * 0.5))
-                continue;
-            Line(ui, d.Rail[i], PostWhite, d.Rail[i + 1], 6f);   // posts only (user 2026-12-15)
-            _drawRail++;
-        }
-        for (int i = 0; i + 1 < d.Steep.Length; i += 2)   // amber: a difficult climb, takes momentum (the strip has none, so nothing is skipped)
-            Line(ui, d.Steep[i], SteepAmber, d.Steep[i + 1], 5f);
+        if (WheelRules.Settings.GuardPosts)
+            for (int i = 0; i + 1 < d.Rail.Length; i += 2)
+            {
+                Line(ui, d.Rail[i], PostWhite, d.Rail[i + 1], PostW);   // posts only (user 2026-12-15)
+                _drawRail++;
+            }
+        for (int i = 0; i + 1 < d.Steep.Length; i += 2)   // amber: difficult ground
+            Line(ui, d.Steep[i], SteepAmber, d.Steep[i + 1], SteepW);
     }
 
     // ---------------------------------------------------------------- load numbers (user 2026-12-14: LAG)

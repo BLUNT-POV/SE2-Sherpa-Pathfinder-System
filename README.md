@@ -46,6 +46,7 @@ In game: load a world, sit in a wheeled vehicle's seat and press [Num7] to set i
 - [Num0] - skip stop / cancel leaving
 - [Num3] - show/hide the route info card
 - [Num4] - minimap on / off; [Num+] / [Num-] zoom (250 m, 500 m, 1 km, 2 km)
+- [Num*] - Pathfinder's white posts on / off (remembered for the next start)
 - [Space] - brake (see below)
 
 ![The Key Panel with Sherpa and Pathfinder On](docs/key-panel.png)
@@ -102,19 +103,27 @@ Pathfinder is a terrain navigation & GPS system. It navigates a safe path to dri
 around holes, drops, cliffs and slopes your vehicle can't take, and steering between flora
 is left to you. The line only changes for unforeseen terrain or when you leave the route.
 
+**It is a terrain GPS, not a road navigation system.** There are no roads out here, so there can be many ways to a destination.
+The line shows a way that suits your vehicle, and it may go the long way round to stay on safer ground. The markers show you the
+rest: red is dangerous, yellow is difficult. If you see a way you like better, take it: leave the line and Pathfinder plans a new one
+from where you are. To steer the route yourself, add a GPS point as a stop along the way you want to go.
+
 1. Sit in any wheeled vehicle and press [Num1]. A new vehicle starts with Pathfinder Off; [Num1] sets it up, with Sherpa left OFF.
 2. **Warnings work whenever Pathfinder is ON**, with or without a destination, ahead of you and in a 200 m circle
    around the vehicle. Holes, sinkholes, cliffs, big drops and steep banks get:
    - a red line along the top edge,
-   - a faint red net hung from that line like a curtain, at most 100 m down and fading out toward the bottom (the nearest 12 edges; steep banks get the line only),
-   - white guard posts (2.5 m high, every 4 m) along the edges (hills hide them like any solid object),
+   - a faint red net hung from that line like a curtain, at most 100 m down and fading out toward the bottom (steep banks too),
+   - white guard posts (2.5 m high, about every 4 m) along the edges (hills hide them like any solid object); [Num*] turns them off and on,
    - edges lower on the same cliff are not marked while you are well above them, and nothing is marked on ground so far below you that you could only fall to it; at that level it is marked as usual (the route always avoids it),
    - a net laid over a whole rock like a blanket, with one red line round its foot (rocks up to about 60 m across),
    - a dashed amber outline round difficult ground: a climb that may need a run-up, or a steep side slope to cross with care (past 70 % of its
-     sideways tipping angle; with no easier way the route may cross it up to 80 %, in orange),
+     sideways tipping angle; with no easier way the route may cross it up to 80 %, in orange). Each outline is drawn whole, also beside red ground, and on hillsides below you that can be reached without crossing red,
    - a "CAUTION ... Ahead" notice (Drop, Hole, Steep bank or Boulder; the nearest one only) when your route passes within 5 m of one, or when one is straight ahead and you have no route,
      have left it or are driving away from it. It goes away while you are parked and comes back at once if you
      drive off towards the hazard.
+   The markers are drawn once and stay still. Those first seen from far away may sharpen once when you get closer (inside
+   about 80 m); after that they change only where the ground itself changes, for example when you dig. The limits they
+   go by are fixed per vehicle and measured again only when you change its blocks or cargo.
 3. **To get a route:**
    - Make a GPS point where you want to go (map: click to add one), or use one you already have.
    - While seated, open the map, find the GPS list and click your point.
@@ -154,7 +163,7 @@ Currently, only your own GPS points can be picked (not mission or system markers
 | ![red pole](docs/legend/no-way.svg) | **Tall red pole** | No way through: the route ends here |
 | ![red line](docs/legend/hazard-edge.svg) | **Red line** | Danger: the edge of a hole, cliff, big drop or steep bank |
 | ![dark red net](docs/legend/hazard-net.svg) | **Faint red net** | The wall below that edge (at most 100 m down, fading out) |
-| ![white posts](docs/legend/guard-posts.svg) | **White posts** | Guard posts along the edge, so you see it sooner |
+| ![white posts](docs/legend/guard-posts.svg) | **White posts** | Guard posts along the edge, so you see it sooner ([Num*] on / off) |
 | ![net over a rock](docs/legend/rock-net.svg) | **Net over a rock** | A big rock: drive around it |
 | ![dashed amber outline](docs/legend/difficult-climb.svg) | **Dashed amber outline** | Difficult ground: a climb that may need a run-up, or a steep side slope |
 
@@ -183,8 +192,11 @@ short steep bits. The limits assume firm ground; they don't know sand from rock.
 - **Sherpa Detected and Activated - This Session**: bars counting what Sherpa did this game session -
   Safety (skids caught, tip saves), Hills (descents held, climbs helped),
   Navigation (hazards avoided, stops reached, km on route).
-- **What It Lets You Do, by Steering Mode**: per mode, climbs made / tried, steepest climb, incidents per
-  10 km, downhill control, stuck time and grip. A mode fills in after 50 m of driving in it.
+- **What It Lets You Do, by Steering Mode**: per mode, climbs made / tried, the steepest climb and controlled descent,
+  incidents per 10 km, how much of the downhill driving stayed in control, seconds stuck per km, and how much of the time
+  the wheels gripped under throttle. A climb counts when it is 10° or steeper over at least 10 m. A mode fills in after
+  50 m of driving in it.
+- The tip limits are for standing on a slope; fast cornering and bumps tip a vehicle sooner.
 
 ## Known limits
 

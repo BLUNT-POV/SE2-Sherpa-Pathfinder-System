@@ -12,15 +12,16 @@ namespace SE2Drivetrain.Game;
 /// </summary>
 internal static class SteepSlope
 {
-    private const int DashMax = 700, MinSquares = 15, RedNear = 1;
+    private const int DashMax = 3000, MinSquares = 15, RedNear = 1, WallMin = 12;
     private const float DashM = 4f, GapM = 3f, LoopMinM = 28f, EaseDeg = 5f, MinHighM = 3f;
 
     public static Vector3D[] Outline(float[] h, int cols, int rows, List<PathRules.Hazard> edges, HazardRock[] rocks, bool[]? covered,
-        float climbDeg, Func<float, float, float, Vector3D> point, int vehR, int vehC)
+        float climbDeg, float redDeg, Func<float, float, float, Vector3D> point, int absR, int absC, out bool[] walls)
     {
+        int n = cols * rows;
+        walls = new bool[n];   // unknown ground, red edges and ground too steep for the vehicle
         if (!(climbDeg > 5f))
             return Array.Empty<Vector3D>();
-        int n = cols * rows;
         // 2 = steeper than it climbs steadily (over 4 m, so one bump does not count), 1 = nearly (joins the steep squares next to it).
         var kind = new byte[n];
         float full = Sq(MathF.Tan(climbDeg * MathF.PI / 180f) * 2f * PathRules.Cell), ease = Sq(MathF.Tan((climbDeg - EaseDeg) * MathF.PI / 180f) * 2f * PathRules.Cell);
@@ -32,13 +33,14 @@ internal static class SteepSlope
                 if (g > ease && !(covered != null && covered[i]))
                     kind[i] = (byte)(g > full ? 2 : 1);
             }
+        Walls(walls);
         foreach (PathRules.Hazard z in edges)
             for (int r = Math.Max(0, z.Row - RedNear); r <= Math.Min(rows - 1, z.Row + RedNear); r++)
                 for (int c = Math.Max(0, z.Col - RedNear); c <= Math.Min(cols - 1, z.Col + RedNear); c++)
                     if (kind[r * cols + c] is 1 or 2)
                         kind[r * cols + c] = 3;   // 3 = steep, but red already
 
-        var areas = new List<(List<int> Cells, int NearSq)>();
+        var areas = new List<List<int>>();
         var seen = new bool[n];
         var queue = new Queue<int>();
         for (int s = 0; s < n; s++)
@@ -46,38 +48,31 @@ internal static class SteepSlope
             if (kind[s] != 2 || seen[s])
                 continue;
             var cells = new List<int>();
-            int steep = 0, border = 0, red = 0, best = int.MaxValue;
+            int steep = 0;
             float low = float.MaxValue, high = float.MinValue;
             seen[s] = true;
             queue.Enqueue(s);
             while (queue.Count > 0)
             {
-                int i = queue.Dequeue(), r = i / cols, c = i % cols;
+                int i = queue.Dequeue();
                 cells.Add(i);
                 if (kind[i] == 2) steep++;
                 low = Math.Min(low, h[i]); high = Math.Max(high, h[i]);
-                best = Math.Min(best, (r - vehR) * (r - vehR) + (c - vehC) * (c - vehC));
                 foreach (int k in stackalloc[] { i + 1, i - 1, i + cols, i - cols })   // kind is 0 on the border
                 {
-                    if (kind[k] is 0 or 3) { border++; if (kind[k] == 3) red++; }
-                    else if (!seen[k]) { seen[k] = true; queue.Enqueue(k); }
+                    if (kind[k] is 1 or 2 && !seen[k]) { seen[k] = true; queue.Enqueue(k); }
                 }
             }
-            // The lower part of a wall that has its red line and net is not a second warning.
-            if (steep < MinSquares || high - low < MinHighM || red > 0.25f * border)
-                continue;
-            // Mostly far below the vehicle: nothing to warn about from up here (HazardShape.FarBelow).
-            float vehH = h[Math.Clamp(vehR, 0, rows - 1) * cols + Math.Clamp(vehC, 0, cols - 1)];
-            if (cells.Count(i => HazardShape.FarBelow(vehH, h[i], i / cols - vehR, i % cols - vehC)) * 2 > cells.Count)
+            // Red beside it does not matter (user 2026-12-18: a whole hillside lost its yellow to a few red patches); see Dash.
+            if (steep < MinSquares || high - low < MinHighM)
                 continue;
             Vector3D mid = point(cells[cells.Count / 2] / cols, cells[cells.Count / 2] % cols, h[cells[cells.Count / 2]]);
             if (Array.Exists(rocks, k => k.Contains(mid)))
                 continue;
-            areas.Add((cells, best));
+            areas.Add(cells);
         }
-        areas.Sort((a, b) => a.NearSq.CompareTo(b.NearSq));
         var dashes = new List<Vector3D>();
-        foreach (var (cells, _) in areas)
+        foreach (List<int> cells in areas)
         {
             if (dashes.Count >= 2 * DashMax)
                 break;
@@ -131,49 +126,77 @@ internal static class SteepSlope
                     at = to;
                 } while (at != start && next.ContainsKey(at));
                 if (loop.Count * PathRules.Cell >= (Math.Sign(turn) == outer ? LoopMinM : 3f * LoopMinM))
-                    Dash(Smooth(Smooth(loop)));
+                    Dash(loop);
             }
         }
 
-        static List<(float R, float C)> Smooth(List<(float R, float C)> p)
+        // Rounded, cut at the tile edges, and in each tile a whole number of dashes (TileLine.cs): they stay where they are.
+        void Dash(List<(float R, float C)> loop)
         {
-            var q = new List<(float, float)>(p.Count);
-            for (int i = 0; i < p.Count; i++)
+            var p = TileLine.Smooth(loop.Select(q => (q.R, q.C, 0f)).ToList(), true, 5, h, cols, rows);
+            foreach (var run in TileLine.Runs(TileLine.Finer(p, true, h, cols, rows), absR, absC))
             {
-                var (a, b, c) = (p[(i + p.Count - 1) % p.Count], p[i], p[(i + 1) % p.Count]);
-                q.Add(((a.R + 2f * b.R + c.R) / 4f, (a.C + 2f * b.C + c.C) / 4f));
-            }
-            return q;
-        }
-
-        void Dash(List<(float R, float C)> p)
-        {
-            bool on = true;
-            float left = DashM;
-            Vector3D? from = Ground(p[0].R, p[0].C);
-            for (int i = 0; i < p.Count && dashes.Count < 2 * DashMax; i++)
-            {
-                var (r, c) = p[i];
-                var (tr, tc) = p[(i + 1) % p.Count];
-                float len = MathF.Sqrt(Sq(tr - r) + Sq(tc - c)) * PathRules.Cell, done = 0f;
-                while (len - done >= left)
-                {
-                    done += left;
-                    Vector3D? here = Ground(r + (tr - r) * done / len, c + (tc - c) * done / len);
-                    if (on && from is { } a && here is { } b) { dashes.Add(a); dashes.Add(b); }
-                    from = here;
-                    on = !on;
-                    left = on ? DashM : GapM;
+                float len = TileLine.Length(run), per = DashM + GapM;
+                int n = len < 0.4f * per ? 0 : Math.Max(1, (int)MathF.Round(len / per));
+                for (int k = 0; k < n && dashes.Count < 2 * DashMax; k++)
+                {   // each dash in two halves, so it follows the bend and the ground
+                    float on = DashM / per * len / n, from = (k + 0.5f) * len / n - on / 2f;
+                    var (a, m, b) = (Spot(from), Spot(from + on / 2f), Spot(from + on));
+                    if (!Red(from + on / 2f) && a is { } x && m is { } y && b is { } z) { dashes.Add(x); dashes.Add(y); dashes.Add(y); dashes.Add(z); }
                 }
-                left -= len - done;
+                bool Red(float at)
+                {   // along a red line or its wall (that side has its warning), or the end of the known ground
+                    var q = TileLine.Along(run, at);
+                    int r0 = (int)MathF.Round(q.R), c0 = (int)MathF.Round(q.C);
+                    for (int r = Math.Max(0, r0 - 1); r <= Math.Min(rows - 1, r0 + 1); r++)
+                        for (int c = Math.Max(0, c0 - 1); c <= Math.Min(cols - 1, c0 + 1); c++)
+                            if (kind[r * cols + c] == 3 || float.IsNaN(h[r * cols + c])) return true;
+                    return r0 < 3 || c0 < 3 || r0 >= rows - 3 || c0 >= cols - 3;   // where the known ground ends is no border
+                }
+                Vector3D? Spot(float at) { var q = TileLine.Along(run, at); return Ground(q.R, q.C); }
             }
+        }
+
+        // Ground too steep for the vehicle counts as red even where no line is drawn (an even cliff face has no edge): never yellow.
+        // Patches under 12 squares stay yellow.
+        void Walls(bool[] wall)
+        {
+            float over = Sq(MathF.Tan(redDeg * MathF.PI / 180f) * 2f * PathRules.Cell);
+            var tooSteep = new bool[n];
+            for (int i = 0; i < n; i++)
+                wall[i] = float.IsNaN(h[i]);
+            for (int r = 1; r < rows - 1; r++)
+                for (int c = 1; c < cols - 1; c++)
+                {
+                    int i = r * cols + c;
+                    float a = h[i + cols] - h[i - cols], b = h[i + 1] - h[i - 1];
+                    tooSteep[i] = a * a + b * b > over;
+                }
+            var patch = new List<int>();
+            var done = new bool[n];
+            for (int s = 0; s < n; s++)
+            {
+                if (!tooSteep[s] || done[s])
+                    continue;
+                patch.Clear();
+                patch.Add(s);
+                done[s] = true;
+                for (int at = 0; at < patch.Count; at++)
+                    foreach (int k in stackalloc[] { patch[at] + 1, patch[at] - 1, patch[at] + cols, patch[at] - cols })
+                        if (tooSteep[k] && !done[k]) { done[k] = true; patch.Add(k); }
+                foreach (int i in patch)
+                {
+                    wall[i] = true;
+                    if (patch.Count >= WallMin && kind[i] != 0) kind[i] = 3;
+                }
+            }
+            foreach (PathRules.Hazard z in edges)
+                wall[z.Row * cols + z.Col] = true;
         }
 
         Vector3D? Ground(float r, float c)
         {
-            int r0 = Math.Clamp((int)MathF.Floor(r), 0, rows - 2), c0 = Math.Clamp((int)MathF.Floor(c), 0, cols - 2), i = r0 * cols + c0;
-            float y = r - r0, x = c - c0;
-            float u = (h[i] * (1f - x) + h[i + 1] * x) * (1f - y) + (h[i + cols] * (1f - x) + h[i + cols + 1] * x) * y;
+            float u = TileLine.Ground(h, cols, rows, r, c);
             return float.IsNaN(u) ? null : point(r, c, u + 0.4f);
         }
     }

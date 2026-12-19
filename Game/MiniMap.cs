@@ -247,7 +247,7 @@ internal static partial class WheelControl
         // Hazards within 200 m as OUTLINES (user 2026-12-15): the world's own lines from the circle scan - red = edges and the
         // foot of rocks, dashed amber = difficult climbs. Under the route. Each colour is one shape, so it stays cheap.
         CircleMarkers? cm = _circleMarkers;
-        bool circle = cm != null && Environment.TickCount64 - cm.AtMs <= 5000;
+        bool circle = cm != null && Environment.TickCount64 - cm.AtMs <= CircleKeepMs;
         int hazardsAt = c.Children.Count;   // drawn last (they get the budget left over), but under the route
 
         // 2. Long route ahead (thin orange), from the point nearest the vehicle on.

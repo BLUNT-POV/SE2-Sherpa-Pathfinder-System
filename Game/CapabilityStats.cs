@@ -279,28 +279,38 @@ internal static partial class WheelControl
     /// <summary>UI thread: the per-mode table for the metrics panel.</summary>
     private static Control BuildCapTable()
     {
-        var col = new StackPanel { Spacing = 1, Margin = new Avalonia.Thickness(0, 8, 0, 0) };
-        col.Children.Add(new TextBlock { Text = "What It Lets You Do, by Steering Mode", Foreground = _keyText, FontSize = 10, FontWeight = FontWeight.Bold });
-        double[] widths = { 62, 46, 52, 44, 42, 36, 34 };
-        void Row(string[] cells, IBrush brush, bool bold)
+        // User 2026-12-18: two-line headings, no explanation under the table, every number right-aligned under its heading.
+        IBrush text = _keyText ?? Brushes.White;
+        var col = new StackPanel { Margin = new Avalonia.Thickness(0, 8, 0, 0) };
+        col.Children.Add(new TextBlock { Text = "What It Lets You Do, by Steering Mode", Foreground = text, FontSize = 11, FontWeight = FontWeight.Bold, Margin = new Avalonia.Thickness(0, 0, 0, 2) });
+        Grid Row(string[] cells, IBrush first, IBrush rest, double size, FontWeight weight)
         {
-            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("70,66,66,66,66,66,66"), Margin = new Avalonia.Thickness(0, 1.5), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
             for (int i = 0; i < cells.Length; i++)
-                row.Children.Add(new TextBlock { Text = cells[i], Width = widths[i], Foreground = brush, FontSize = 9, FontWeight = bold ? FontWeight.Bold : FontWeight.Normal });
-            col.Children.Add(row);
+            {
+                var t = new TextBlock
+                {
+                    Text = cells[i], Foreground = i == 0 ? first : rest, FontSize = size, FontWeight = weight,
+                    TextAlignment = i == 0 ? TextAlignment.Left : TextAlignment.Right, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Bottom,
+                };
+                Grid.SetColumn(t, i);
+                row.Children.Add(t);
+            }
+            return row;
         }
-        Row(new[] { "Mode", "Climbs", "Steepest", "Inc/10km", "Down OK", "Stuck", "Grip" }, _keyDim ?? Brushes.Gray, true);
+        StackPanel heads = Underlined(Row(new[] { "Mode", "Climbs\nmade / tried", "Steepest\nup / down", "Incidents\nper 10 km", "Downhill\nin control", "Stuck sec\nper km", "Wheel\ngrip" }, text, text, 9, FontWeight.Bold), 0, 2);
+        heads.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left;
+        col.Children.Add(heads);
         List<CapRow> rows = CapRows();
         if (rows.Count == 0)
-            col.Children.Add(new TextBlock { Text = "Learning - drive at least 50 m in a mode.", Foreground = CmpLearning, FontSize = 9 });
+            col.Children.Add(new TextBlock { Text = "Learning - drive at least 50 m in a mode.", Foreground = _keyLabel, FontSize = 10 });
         foreach (CapRow r in rows)
-            Row(new[]
+            col.Children.Add(Row(new[]
             {
-                r.Mode, r.Tries > 0 ? $"{r.Made}/{r.Tries}" : "-", r.Steepest, Fmt(r.IncPer10Km, "0.0"),
-                double.IsNaN(r.DownOkPct) ? "-" : $"{r.DownOkPct:0}%", double.IsNaN(r.StuckSPerKm) ? "-" : $"{r.StuckSPerKm:0}s/km",
+                r.Mode, r.Tries > 0 ? $"{r.Made} / {r.Tries}" : "-", r.Steepest, Fmt(r.IncPer10Km, "0.0"),
+                double.IsNaN(r.DownOkPct) ? "-" : $"{r.DownOkPct:0}%", Fmt(r.StuckSPerKm, "0"),
                 double.IsNaN(r.GripPct) ? "-" : $"{r.GripPct:0}%",
-            }, ChartOnBrush, false);
-        col.Children.Add(new TextBlock { Text = "Climbs made/tried (10°+ over 10 m) · steepest climb / controlled descent · incidents per 10 km · downhill in control · stuck time · wheels gripping under throttle", Foreground = _keyDim, FontSize = 8, TextWrapping = TextWrapping.Wrap, MaxWidth = 320 });
+            }, text, ChartOnBrush, 10, FontWeight.Normal));
         return col;
     }
 }

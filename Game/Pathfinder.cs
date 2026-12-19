@@ -24,11 +24,7 @@ using SE2Core;
 namespace SE2Drivetrain.Game;
 
 /// <summary>Pathfinder route, published by the server step, drawn by the client (immutable).</summary>
-internal sealed record PathRoute(Vector3D[] Points, bool[] Hard, long AtMs, PathMarker[] Markers, string Vehicle = "")
-{
-    /// <summary>Hazard look (rim line, net, guard rail) of this survey: HazardShape.cs.</summary>
-    public HazardDraw Hazards { get; init; } = HazardDraw.Empty;
-}
+internal sealed record PathRoute(Vector3D[] Points, bool[] Hard, long AtMs, PathMarker[] Markers, string Vehicle = "");
 
 /// <summary>A hazard warning in the world: at the edge, facing the hazard (Toward), Hole or drop.</summary>
 internal sealed record PathTarget(string Name, Vector3D Position);
@@ -45,6 +41,8 @@ internal readonly record struct PathMarker(Vector3D Pos, Vector3 Toward, Vector3
 internal static partial class WheelControl
 {
     private static readonly DigitalInput PathKey = PluginKeys.Get("pathfinder", "Keyboard::Numpad1");
+    private static readonly DigitalInput PostsKey = PluginKeys.Get("guardPosts", "Keyboard::NumpadMultiply");
+    private static bool _postsWasDown;
     private static volatile bool _pathOn = true;
     private static bool _pathWasDown;
     private static volatile PathRoute? _route;
@@ -369,9 +367,8 @@ internal static partial class WheelControl
         GapProbe(job, physics, scene, now);   // gap fill rays
         NotePiece(LagPiece.Rays, System.Diagnostics.Stopwatch.GetElapsedTime(tg).TotalMilliseconds);
         long tf = System.Diagnostics.Stopwatch.GetTimestamp();
-        _stripShapeMs = 0;
         FinishPath(job, wheelRadius, limits, now);
-        NotePiece(LagPiece.Route, System.Diagnostics.Stopwatch.GetElapsedTime(tf).TotalMilliseconds - _stripShapeMs);   // planning, without the shapes
+        NotePiece(LagPiece.Route, System.Diagnostics.Stopwatch.GetElapsedTime(tf).TotalMilliseconds);
         NoteScanStep(System.Diagnostics.Stopwatch.GetElapsedTime(t0).TotalMilliseconds);   // the step that also plans
     }
 
@@ -793,18 +790,7 @@ internal static partial class WheelControl
         route = route == null
             ? new PathRoute(Array.Empty<Vector3D>(), Array.Empty<bool>(), now, markers.ToArray(), job.Vehicle)
             : route with { Markers = markers.ToArray() };
-        // Hazard look (user 2026-12-14, stage 1): joined red rim line with glow, mesh over the hazard ground,
-        // a guard rail on the near rims. Replaces the 2 m rim strokes and the bars.
-        Vector3 vd = (Vector3)(job.VehiclePos - job.Origin);
-        long tsh = System.Diagnostics.Stopwatch.GetTimestamp();
-        int vehR = (int)MathF.Round(vd.Dot(job.Fwd) / PathRules.Cell), vehC = (int)MathF.Round(vd.Dot(job.Right) / PathRules.Cell) + job.StartCol;
-        route = route with
-        {
-            Hazards = HazardShape.Build(job.H, PathCols, job.Rows, edges, (r, c, u) => CellPoint(job, r, c, u), job.Up, vehR, vehC, bigDrop, PathRules.Cell * MathF.Tan(0.6f * wallDeg * MathF.PI / 180f),
-                new HazardArea(job.Origin, job.Fwd, job.Right, job.StartCol, job.Rows, PathCols)),
-        };
-        _stripShapeMs = System.Diagnostics.Stopwatch.GetElapsedTime(tsh).TotalMilliseconds;
-        NotePiece(LagPiece.Shape, _stripShapeMs);
+        // The red lines, nets and posts are the circle's alone (HazardCircle.cs): the strip's grid turns with the route.
         _route = route;
         _routeFar = job.Far;
         HazardRock[]? boulders = CircleRocks();
@@ -913,8 +899,8 @@ internal static partial class WheelControl
     {
         PathRoute? route = _route;
         bool routeLive = route != null && Environment.TickCount64 - route.AtMs <= 2000;
-        DrawCircleMarkers(__instance, routeLive ? route!.Hazards.Area : null);   // 200 m circle hazards, with or without a route
-        if (!routeLive)
+        DrawCircleMarkers(__instance);   // 200 m circle hazards, with or without a route
+        if (route == null || !routeLive)
             return;
         for (int i = 1; i < route.Points.Length; i++)
         {
@@ -954,13 +940,9 @@ internal static partial class WheelControl
                 __instance.DrawLine(stop.Position, TargetCyan, stop.Position + sUp * 35.0, TargetCyan, 3f, UI3DSessionComponent.DepthBehavior.Both);
             }
         }
-        // No bars on posts (user 2026-12-14: start with NONE; DrawBarrier is kept in case the rim alone doesn't read).
-        DrawHazards(__instance, route.Hazards, null, CircleRocks());
         DrawEdgeArrow(__instance, route);   // own feature: off screen -> an arrow at the edge
         if (route.Points.Length > 1)
             FirstFire("path-draw", $"Pathfinder line drawn ({route.Points.Length} points).");
-        if (route.Hazards.Rim.Length > 0)
-            FirstFire("path-hazard-draw", $"Pathfinder hazard rim drawn ({route.Hazards.Rim.Length / 2} segments, mesh {route.Hazards.Mesh.Length / 2}, rail {route.Hazards.Rail.Length / 2}).");
     }
 
     /// <summary>
@@ -1016,5 +998,12 @@ internal static partial class WheelControl
             Toast(_pathOn ? "Pathfinder On" : "Pathfinder Off");
         }
         _pathWasDown = down;
+        bool posts = dm.Keyboard?.GetDigitalState(PostsKey) ?? false;
+        if (posts && !_postsWasDown && _pathOn && _seatedVehicle != null)
+        {   // white posts on / off (user 2026-12-18); remembered in settings.json
+            WheelRules.SaveGuardPosts(!WheelRules.Settings.GuardPosts);
+            Toast(WheelRules.Settings.GuardPosts ? "White Posts On" : "White Posts Off");
+        }
+        _postsWasDown = posts;
     }
 }

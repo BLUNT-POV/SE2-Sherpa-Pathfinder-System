@@ -122,6 +122,7 @@ internal static partial class WheelControl
             rows.Add((PluginKeys.Label("routeSkip", "Keyboard::Numpad0"), "Skip Stop / Cancel Leaving"));
             rows.Add((PluginKeys.Label("pathHelp", "Keyboard::Numpad3"), _helpOn ? "Route Info: On" : "Route Info: Off"));
             rows.Add((PluginKeys.Label("miniMap", "Keyboard::Numpad4"), _mapOn ? "Minimap: On" : "Minimap: Off"));
+            rows.Add((PluginKeys.Label("guardPosts", "Keyboard::NumpadMultiply"), WheelRules.Settings.GuardPosts ? "White Posts: On" : "White Posts: Off"));
             if (_mapOn)
                 rows.Add(($"{PluginKeys.Label("mapZoomIn", "Keyboard::NumpadAdd")}/{PluginKeys.Label("mapZoomOut", "Keyboard::NumpadSubtract")}", $"Map Zoom: {ZoomLabel()}"));
         }
@@ -158,6 +159,30 @@ internal static partial class WheelControl
         return row;
     }
 
+    /// <summary>Info panel styles (user 2026-12-18: headings larger than what is under them, labels not so faint). One set for the whole panel.</summary>
+    private static Control SectionHead(string title) => SectionHead(new TextBlock { Text = title });
+
+    private static Control SectionHead(TextBlock title)
+    {
+        title.Foreground = _keyText;
+        title.FontSize = 13;
+        title.FontWeight = FontWeight.Bold;
+        return Underlined(title, 2, 3);
+    }
+
+    /// <summary>A thin strip under it. Not a one-sided border: the game fills the whole area with that (user's picture 2026-12-18).</summary>
+    private static StackPanel Underlined(Control what, double gap, double below)
+    {
+        var both = new StackPanel { Margin = new Thickness(0, 0, 0, below) };
+        both.Children.Add(what);
+        both.Children.Add(new Border { Height = 1, Background = _keyRule, Margin = new Thickness(0, gap, 0, 0) });
+        return both;
+    }
+
+    /// <summary>Space between two sections of the info panel.</summary>
+    private const double SectionGap = 11;
+    private static IBrush? _keyLabel, _keyRule;   // labels: clearly lighter than _keyDim; the thin line under a heading
+
     /// <summary>UI thread: the vehicle spec card - this vehicle's own limits, for reference.</summary>
     private static void UpdateSpecCard(Vehicle v, RollGauge? g)
     {
@@ -184,48 +209,27 @@ internal static partial class WheelControl
         }
         if (_baseClimbDeg.TryGetValue(v.Name, out float climbDeg))
             rows.Add(("Pathfinder Plans Climbs Up To", $"{climbDeg:0}° (planned from the stock vehicle)"));
-        bool sherpaNow = v.ModesOn;
         string shown = v.Name + (v.ModesOn ? "|on|" : "|off|") + string.Join("|", rows.Select(r => r.Label + r.Value)) + "|" + CompareKey();
         if (shown == _specShown)
             return;
         _specShown = shown;
         _specList.Children.Clear();
-        _specList.Children.Add(new TextBlock { Text = "Vehicle Specs", Foreground = _keyDim, FontSize = 9 });
+        _specList.Children.Add(SectionHead("Vehicle Specs"));
         _specList.Children.Add(new TextBlock { Text = v.Name, Foreground = _keyText, FontSize = 11, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 0, 0, 2) });
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,10,Auto,14,Auto") };
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,10,Auto") };
         int r = 0;
         foreach (var (label, value) in rows)
         {
             grid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
-            var lt = new TextBlock { Text = label, Foreground = _keyDim, FontSize = 10 };
+            var lt = new TextBlock { Text = label, Foreground = _keyLabel, FontSize = 10, Margin = new Thickness(0, 1.5) };
             Grid.SetRow(lt, r); Grid.SetColumn(lt, 0);
             grid.Children.Add(lt);
-            string[] parts = value.Split('\t');
-            if (parts.Length == 2)
-            {
-                bool head = label.Length == 0;
-                var st = new TextBlock { Text = parts[0], Foreground = sherpaNow ? _keyDim : _keyText, FontSize = 10, FontWeight = head ? FontWeight.Bold : FontWeight.Normal };
-                var sh = new TextBlock { Text = parts[1], Foreground = sherpaNow ? _keyText : _keyDim, FontSize = 10, FontWeight = head ? FontWeight.Bold : FontWeight.Normal };
-                Grid.SetRow(st, r); Grid.SetColumn(st, 2);
-                Grid.SetRow(sh, r); Grid.SetColumn(sh, 4);
-                grid.Children.Add(st);
-                grid.Children.Add(sh);
-            }
-            else
-            {
-                var vt = new TextBlock { Text = value, Foreground = _keyText, FontSize = 10 };
-                Grid.SetRow(vt, r); Grid.SetColumn(vt, 2); Grid.SetColumnSpan(vt, 3);
-                grid.Children.Add(vt);
-            }
+            var vt = new TextBlock { Text = value, Foreground = _keyText, FontSize = 10, Margin = new Thickness(0, 1.5) };
+            Grid.SetRow(vt, r); Grid.SetColumn(vt, 2);
+            grid.Children.Add(vt);
             r++;
         }
         _specList.Children.Add(grid);
-        if (l != null)
-            _specList.Children.Add(new TextBlock
-            {
-                Text = "Standing on a slope. Fast cornering and bumps tip it sooner.",
-                Foreground = _keyDim, FontSize = 9, Margin = new Thickness(0, 3, 0, 0),
-            });
     }
 
     /// <summary>Called from the input handler every frame.</summary>
@@ -449,11 +453,13 @@ internal static partial class WheelControl
         _keysPanel = Plain(_keyList = new StackPanel { Spacing = 3 });
         _specList = new StackPanel { Spacing = 1 };   // shown inside the info panel (Numpad9, LiveChart.cs) with the metrics
         _helpPanel = Plain(BuildHelp(text, dim));
-        _chartPanel = BuildChart(text, dim, plate);
+        _keyText = text;   // before the info panel: its headings use them
+        _keyDim = dim;
+        _keyLabel = new SolidColorBrush(Color.FromRgb(205, 205, 205));
+        _keyRule = new SolidColorBrush(Color.FromArgb(130, 235, 235, 235));
+        _chartPanel = BuildChart(text, plate);
         _offPanel = Plain(_offStack = new StackPanel { Spacing = 3 });
         layer.Children.Add(_offPanel);
-        _keyText = text;
-        _keyDim = dim;
         layer.Children.Add(_chartPanel);
         layer.Children.Add(_gaugePanel);
         layer.Children.Add(_keysPanel);

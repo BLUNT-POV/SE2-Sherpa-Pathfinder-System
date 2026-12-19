@@ -28,7 +28,6 @@ internal static partial class WheelControl
     private static long _lagSampleMs, _lagFrameTs;
     private static readonly double[] _pieceWin = new double[5], _pieceLog = new double[5];   // slowest per piece: this sample / this log window
     private static double _frameLog;
-    private static double _stripShapeMs;   // the strip's shape build inside FinishPath (server), taken out of "route planning"
     private static int _spikes, _spikesSherpa;
 
     private static Canvas? _lagCanvas;
@@ -109,7 +108,7 @@ internal static partial class WheelControl
     }
 
     /// <summary>UI thread, with the panel: heading, source headline, legend, graph.</summary>
-    private static Control BuildLagMeter(IBrush text, IBrush dim)
+    private static Control BuildLagMeter(IBrush text)
     {
         _lagScanBrush = new SolidColorBrush(Color.FromRgb(255, 140, 0));
         _lagDrawBrush = new SolidColorBrush(Color.FromRgb(90, 210, 110));
@@ -117,14 +116,14 @@ internal static partial class WheelControl
         _lagGuideBrush = new SolidColorBrush(Color.FromArgb(150, 200, 200, 200));
         _lagBadBrush = new SolidColorBrush(Color.FromRgb(255, 90, 70));
         _lagOkBrush = text;
-        var box = new StackPanel { Spacing = 1, Margin = new Thickness(0, 0, 0, 6) };
-        box.Children.Add(_lagTitle = new TextBlock { Text = "Lagometer", Foreground = text, FontSize = 12, FontWeight = FontWeight.Bold });
+        var box = new StackPanel { Spacing = 1 };
+        box.Children.Add(SectionHead(_lagTitle = new TextBlock { Text = "Lagometer" }));
         box.Children.Add(_lagSource = new TextBlock { Text = "", Foreground = text, FontSize = 11, FontWeight = FontWeight.Bold });
         var legend = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 10 };
         legend.Children.Add(_lagFrameText = new TextBlock { Text = "frame", Foreground = _lagFrameBrush, FontSize = 10 });
         legend.Children.Add(_lagScanText = new TextBlock { Text = "scan", Foreground = _lagScanBrush, FontSize = 10 });
         legend.Children.Add(_lagDrawText = new TextBlock { Text = "draw", Foreground = _lagDrawBrush, FontSize = 10 });
-        legend.Children.Add(new TextBlock { Text = "- - 60 fps", Foreground = dim, FontSize = 10 });
+        legend.Children.Add(new TextBlock { Text = "- - 60 fps", Foreground = _keyLabel, FontSize = 10 });
         box.Children.Add(legend);
         box.Children.Add(_lagCanvas = new Canvas
         {
