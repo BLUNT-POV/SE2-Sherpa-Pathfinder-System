@@ -25,12 +25,12 @@ using SE2Core;
 namespace SE2Drivetrain.Game;
 
 /// <summary>
-/// Stage 1: per-wheel settings, per-vehicle steering modes (Numpad5) and the Space brake.
+/// Stage 1: per-vehicle steering modes (Numpad5) and the Space brake.
 ///
 /// The game decides each wheel's steering, throttle and brake in one place:
 /// WheelCornerModuleComponent.WheelContext.TranslateControlIntent(wheel, controls). A postfix
-/// there applies the wheel's own settings and the vehicle's mode. A vehicle with no tagged wheel
-/// and no [SPS] tag is left exactly as the stock game drives it. The game's steering speed,
+/// there applies the vehicle's mode. A vehicle
+/// with no [SPS] tag is left exactly as the stock game drives it. The game's steering speed,
 /// 20 degree max angle and brake force all stay as they are.
 /// </summary>
 internal static partial class WheelControl
@@ -643,17 +643,16 @@ internal static partial class WheelControl
         // CubeBlockComponent, so one component carries both the name and the grid.
         CubeBlockComponent? block = wheel.CubeBlock;
         CubeGridComponent? grid = block?.Grid;
-        string name = (block as FunctionalBlockComponent)?.DisplayName.ToString() ?? "";
         if (block == null || grid == null)
             FirstFire("nogrid", "Wheel hook: wheel has no block/grid yet; left stock.");
-        WheelSetup setup = WheelRules.SetupFromName(name);
+        WheelSetup setup = WheelSetup.Stock; // wheel-name tags removed (user 2026-12-14): the [SPS] seat and modes decide
         _wheels[wheel] = info = new WheelInfo(setup, grid, now);
         return info;
     }
 
     /// <summary>
-    /// The vehicle's state, re-read every few seconds from its block names: set up = any wheel has a
-    /// setting tag or any block (the cockpit) has the [SPS] tag (or the old [Sherpa] or [Modes]); modes on = that tag.
+    /// The vehicle's state, re-read every few seconds from its block names: set up = any block (the cockpit)
+    /// has the [SPS] tag (or the old [Sherpa] or [Modes]); modes on = that tag.
     /// </summary>
     private static Vehicle VehicleOf(CubeGridComponent grid)
     {
@@ -668,7 +667,6 @@ internal static partial class WheelControl
             v.ReadAtMs = now;
             v.Loaded = true;
             bool modes = WheelRules.HasModesTag(grid.DisplayName.ToString() ?? "");
-            bool tagged = false;
             string? driverSeat = null;
             grid.VisitAllBlocksWithComponent<FunctionalBlockComponent>(fb =>
             {
@@ -679,16 +677,14 @@ internal static partial class WheelControl
                     if (driverSeat == null && IsSeatBlock(fb))
                         driverSeat = n;
                 }
-                else if (!WheelRules.SetupFromName(n).IsStock)
-                    tagged = true;
             }, includeSubgrids: false);
             string name = grid.DisplayName.ToString() ?? "vehicle";
-            if (v.Name != name || v.ModesOn != modes || v.SetUp != (modes || tagged))
-                Log.Write($"Vehicle '{name}': {(modes || tagged ? "set up" : "stock")}, modes {(modes ? "on" : "off")}.");
+            if (v.Name != name || v.ModesOn != modes || v.SetUp != modes)
+                Log.Write($"Vehicle '{name}': {(modes ? "set up" : "stock")}, modes {(modes ? "on" : "off")}.");
             v.Name = name;
             v.DriverSeat = driverSeat;
             v.ModesOn = modes && !SherpaOff;
-            v.SetUp = modes || tagged;
+            v.SetUp = modes;
             if (!modes)
                 _modes.TryRemove(name, out _);
         }

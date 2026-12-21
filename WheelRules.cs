@@ -192,49 +192,10 @@ internal static class WheelRules
         return allowed;
     }
 
-    /// <summary>
-    /// Reads a wheel's settings from its name. Tags (case doesn't matter):
-    /// [Steer:Off|On|Inv]  [Angle:50]  [Drive:Off|On|Inv]  [Brake:Off|On]. Missing = stock.
-    /// </summary>
-    public static WheelSetup SetupFromName(string name)
-    {
-        WheelSetup s = WheelSetup.Stock;
-        string? v;
-        if ((v = Tag(name, "Steer")) != null)
-            s = s with { Steering = ParseSetting(v) };
-        if ((v = Tag(name, "Angle")) != null && float.TryParse(v.TrimEnd('%'), NumberStyles.Float, CultureInfo.InvariantCulture, out float pct))
-            s = s with { AnglePercent = Math.Clamp(pct, 0f, 100f) };
-        if ((v = Tag(name, "Drive")) != null)
-            s = s with { Drive = ParseSetting(v) };
-        if ((v = Tag(name, "Brake")) != null)
-            s = s with { Brakes = ParseSetting(v) != Setting.Off };
-        return s;
-    }
-
     public static bool HasModesTag(string name) =>
         (!string.IsNullOrWhiteSpace(Settings.ModesTag) && name.Contains(Settings.ModesTag.Trim(), StringComparison.OrdinalIgnoreCase))
         || name.Contains("[Sherpa]", StringComparison.OrdinalIgnoreCase)
         || name.Contains("[Modes]", StringComparison.OrdinalIgnoreCase);
-
-    private static Setting ParseSetting(string v)
-    {
-        v = v.Trim().ToLowerInvariant();
-        if (v.StartsWith("inv")) return Setting.Inverted;
-        if (v is "off" or "no" or "0") return Setting.Off;
-        if (v is "on" or "yes" or "1") return Setting.On;
-        return Setting.Auto;
-    }
-
-    /// <summary>Value of "[Key:value]" in the name, or null.</summary>
-    private static string? Tag(string name, string key)
-    {
-        int i = name.IndexOf("[" + key + ":", StringComparison.OrdinalIgnoreCase);
-        if (i < 0)
-            return null;
-        int start = i + key.Length + 2;
-        int end = name.IndexOf(']', start);
-        return end < 0 ? null : name[start..end];
-    }
 
     /// <summary>
     /// How much of the driver's steering this wheel gets.
@@ -242,8 +203,7 @@ internal static class WheelRules
     /// <paramref name="rawSteer"/>: the driver's input in this wheel's own frame (what a front wheel gets);
     /// <paramref name="along"/>: metres ahead (+) or behind (-) the wheels pivot;
     /// <paramref name="minAlong"/>/<paramref name="maxAlong"/>: rearmost / frontmost wheel seen on this vehicle.
-    /// <paramref name="mode"/>: null = modes off, the wheel's own settings decide; otherwise the
-    /// vehicle's mode decides (only [Steer:Off] and [Angle] still count).
+    /// <paramref name="mode"/>: null = modes off (stock); otherwise the vehicle's mode decides.
     /// </summary>
     public static float Steer(SteerMode? mode, WheelSetup setup, float gameSteer, float rawSteer,
         float along, float minAlong, float maxAlong, float speed = 0f)

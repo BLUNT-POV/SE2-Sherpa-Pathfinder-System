@@ -940,7 +940,6 @@ internal static partial class WheelControl
                 __instance.DrawLine(stop.Position, TargetCyan, stop.Position + sUp * 35.0, TargetCyan, 3f, UI3DSessionComponent.DepthBehavior.Both);
             }
         }
-        DrawEdgeArrow(__instance, route);   // own feature: off screen -> an arrow at the edge
         if (route.Points.Length > 1)
             FirstFire("path-draw", $"Pathfinder line drawn ({route.Points.Length} points).");
     }

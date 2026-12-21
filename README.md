@@ -26,7 +26,7 @@ Unzip into `C:\Games\SPS`, or into your existing plugins folder if you already h
 - **Option 2: start from Steam.** Right-click Space Engineers 2 in your Steam Library > Properties >
   Launch Options, and add `-plugins:"C:\Games\SPS\SE2Drivetrain.dll"` (if you used your own plugins folder, put its path there instead).
 
-**Using GPS Control and Sherpa together from Steam?** Put both in one `-plugins:` entry with a `;` between them.
+**Using GPS HUD Control and Sherpa together from Steam?** Put both in one `-plugins:` entry with a `;` between them.
 With two separate entries, only the first plugin starts.
 `-plugins:"C:\Games\GPSControl\SE2GPSControl.dll;C:\Games\SPS\SE2Drivetrain.dll"`
 
@@ -157,7 +157,6 @@ Currently, only your own GPS points can be picked (not mission or system markers
 |:---:|---|---|
 | ![green line](docs/legend/route-easy.svg) | **Green line** | Your route, easy ground |
 | ![orange line](docs/legend/route-hard.svg) | **Orange line** | Your route, harder ground (steeper or rougher, but your vehicle can do it) |
-| ![green arrow](docs/legend/edge-arrow.svg) | **Green arrow at the screen edge** | Your route is out of view, that way |
 | ![dashed pale blue line](docs/legend/route-far.svg) | **Dashed pale blue line** | The long route, not scanned up close yet, so it may change |
 | ![tall cyan pole](docs/legend/destination.svg) | **Tall cyan pole** | Your destination |
 | ![thin cyan pole](docs/legend/stop.svg) | **Thin cyan pole** | A later stop |

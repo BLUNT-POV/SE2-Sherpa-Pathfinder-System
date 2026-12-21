@@ -23,7 +23,7 @@ namespace SE2Drivetrain.Game;
 [FeatureDeclarations]
 internal static class Hooks
 {
-    public static Feature Main = null!, Skid = null!, Seat = null!, AntiRoll = null!, Pathfinder = null!, PathGps = null!, ClimbHelp = null!, PitchControl = null!, BrakeLights = null!, EdgeArrow = null!, SkidMotor = null!;
+    public static Feature Main = null!, Skid = null!, Seat = null!, AntiRoll = null!, Pathfinder = null!, PathGps = null!, ClimbHelp = null!, PitchControl = null!, BrakeLights = null!, SkidMotor = null!;
 
     private const string WheelType = "Keen.Game2.Simulation.WorldObjects.CubeBlocks.MechanicalBlocks.Wheels.WheelCornerModuleComponent";
 
@@ -126,12 +126,6 @@ internal static class Hooks
         {
             f.Postfix("Keen.Game2.Client.UI.MapScreen.GPSViewModel", "set_SelectedMarker", typeof(WheelControl), nameof(WheelControl.GpsSelectedPostfix));
             WheelControl.MarkersConfigField = f.NeedField("Keen.Game2.Client.UI.MapScreen.GPSViewModel", "_markersConfiguration");
-        }, Pathfinder);
-        // Edge arrow (user 2026-12-07): route off screen -> an arrow at the screen edge pointing to it. Drawn in
-        // the Pathfinder's draw hook; needs the 3D UI's private player field to find the camera.
-        EdgeArrow = Feature.Define("Pathfinder edge arrow (route off screen)", f =>
-        {
-            WheelControl.UI3DPlayersField = f.NeedField("Keen.Game2.Client.GameSystems.UI3D.UI3DSessionComponent", "_players");
         }, Pathfinder);
     }
 
