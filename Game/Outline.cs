@@ -263,10 +263,12 @@ internal static partial class WheelControl
                         char t = TypeChar(job.Block[v][r * cols + c]);
                         g[r, c] = t switch { 'X' => '.', 'T' => '#', _ => t };   // X = ground / other bodies; other turrets = scanned shape
                     }
-                ScanView trimmed = ScanOutline.Trim(g, v == 0 ? job.LMax / ScanRes : 0);
+                // Rear: the column of the centreline (left 0); side: the column of forward 0 (Physics Overlay). Both: the row of height 0.
+                ScanView trimmed = ScanOutline.Trim(g, v == 0 ? job.LMax / ScanRes : -job.FMin / ScanRes, job.UMax / ScanRes);
                 return ScanOutline.PlaceTurrets(trimmed, rear: v == 0);
             }
-            var shape = new ScanShape(job.Name, View(0), View(1), Interlocked.Increment(ref _scanIds));
+            var shape = new ScanShape(job.Name, View(0), View(1), Interlocked.Increment(ref _scanIds),
+                new ScanFrame(job.OriginL, job.LeftL, job.UpL, job.FwdL));
             ScanShapes[job.Name] = shape;
             Log.Write($"Scan '{job.Name}' outline ready: rear {shape.Rear.Cols} x {shape.Rear.Rows}, side {shape.Side.Cols} x {shape.Side.Rows} cells.");
         }

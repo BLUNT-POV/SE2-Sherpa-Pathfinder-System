@@ -285,7 +285,7 @@ internal static partial class WheelControl
         col.Children.Add(new TextBlock { Text = "What It Lets You Do, by Steering Mode", Foreground = text, FontSize = 11, FontWeight = FontWeight.Bold, Margin = new Avalonia.Thickness(0, 0, 0, 2) });
         Grid Row(string[] cells, IBrush first, IBrush rest, double size, FontWeight weight)
         {
-            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("70,66,66,66,66,66,66"), Margin = new Avalonia.Thickness(0, 1.5), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("70,61,61,61,61,61,61"), Margin = new Avalonia.Thickness(0, 1.5), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Left };
             for (int i = 0; i < cells.Length; i++)
             {
                 var t = new TextBlock

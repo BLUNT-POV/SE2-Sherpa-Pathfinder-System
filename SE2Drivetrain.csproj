@@ -78,4 +78,9 @@
     </Reference>
   </ItemGroup>
 
+  <!-- Ecosystem Compatibility (user 2026-12-21): shared source built into each of the user's mods. -->
+  <ItemGroup>
+    <Compile Include="..\SE2Ecosystem\*.cs" Link="SE2Ecosystem\%(Filename)%(Extension)" />
+  </ItemGroup>
+
 </Project>

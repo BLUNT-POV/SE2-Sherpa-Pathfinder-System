@@ -41,6 +41,7 @@ In game: load a world, sit in a wheeled vehicle's seat and press [Num7] to set i
 - [Num8] - Key Panel show / hide
 - [Num/] - Gauge (Inclinometer) show / hide
 - [Num9] - Specs & Metrics panel (see below)
+- [Num6] - Physics Overlay on / off: centre of mass, seated and on foot (see below)
 - [Num1] - Pathfinder on / off
 - [Num2] - continue to the next stop
 - [Num0] - skip stop / cancel leaving
@@ -187,8 +188,8 @@ short steep bits. The limits assume firm ground; they don't know sand from rock.
 - **Lagometer** (top, for testing): a line graph of frame time, Pathfinder scan time and draw time. Its headline says
   whether lag comes from Sherpa (and which part: ray scanning, route planning, hazard search, hazard shapes
   or drawing) or from outside Sherpa (game / graphics).
-- **Vehicle Specs**: your own suspension stiffness, the tip limits (sideways, nose up, nose down), the
-  warning and assist angles, and the climb limit Pathfinder plans with.
+- **Vehicle Specs**: weight, centre of mass height above the ground, your own suspension stiffness, the tip limits
+  (sideways, nose up, nose down), the warning and assist angles, and the climb limit Pathfinder plans with.
 - **Sherpa Detected and Activated - This Session**: bars counting what Sherpa did this game session -
   Safety (skids caught, tip saves), Hills (descents held, climbs helped),
   Navigation (hazards avoided, stops reached, km on route).
@@ -197,6 +198,29 @@ short steep bits. The limits assume firm ground; they don't know sand from rock.
   the wheels gripped under throttle. A climb counts when it is 10° or steeper over at least 10 m. A mode fills in after
   50 m of driving in it.
 - The tip limits are for standing on a slope; fast cornering and bumps tip a vehicle sooner.
+
+### Physics Overlay [Num6]
+
+For building and checking vehicles: shows where a vehicle's centre of mass is. It only shows; it changes nothing.
+Works on any vehicle or grid, also half-built and not set up. Only the main grid counts (turrets and other subgrids not).
+
+- **The symbol**: a round dot in black and white quarters with a dark rim and a faint halo, readable on any paint or ground.
+  On foot it is a flat, slightly see-through screen symbol on the vehicle: it grows as you walk closer, from about 24 px far away to at most about 64 px (at 1080p).
+- **On foot**: the symbol at the centre of mass of the vehicle you look at, visible through the blocks. It stays
+  on that vehicle until you look at another one. On foot a short Key Panel is always shown with [Num6]; with the overlay on, [Num9] opens the Vehicle Specs of
+  that vehicle (weight, centre of mass height, tip limits, climb limit), updating as you build. Tip limits need wheels on both
+  sides, front and back.
+- **Seated**: the symbol shows in both Gauge pictures (rear view: left / right and height; side view: forward / back and height).
+  No dot in the world.
+
+### HUD size (with GPS HUD Control)
+
+With SE2 - GPS HUD Control loaded, Sherpa's panels (Key Panel, the left panel with Lagometer, Vehicle Specs and Sherpa Metrics,
+the on-foot Key Panel) and the on-foot CoM symbol follow its HUD size (100 / 75 / 50 %), each shrinking towards its own edge.
+The Gauge keeps its size. Without GPS HUD Control everything stays at 100 %.
+
+Sherpa's panels and the CoM symbol follow the game's own HUD: they hide whenever the game hides its HUD (Esc menu,
+dialogs such as Exit To Windows, loading / unloading screens, and the game's hide-HUD key).
 
 ## Known limits
 

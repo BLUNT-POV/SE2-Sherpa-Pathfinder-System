@@ -59,6 +59,8 @@ internal sealed class RollDial
         public readonly RotateTransform RearTurn = new(), SideTurn = new();
         public readonly ScaleTransform SideFlip = new(1, 1);
         public readonly List<Shape> WhiteParts = new();
+        // Physics Overlay (Num6): the centre of mass in each picture, on top, turning with it.
+        public readonly Canvas RearDot = ComDotShape(), SideDot = ComDotShape();
         public IconSet()
         {
             Rear.RenderTransform = RearTurn;
@@ -95,6 +97,11 @@ internal sealed class RollDial
         Root.Children.Add(_scan.Rear);
         Root.Children.Add(_scan.Side);
         _scan.Visible = false;
+        foreach (IconSet s in new[] { _tall, _low, _scan })
+        {   // added last: drawn over the pictures
+            s.Rear.Children.Add(s.RearDot);
+            s.Side.Children.Add(s.SideDot);
+        }
         // Pointers: a triangle just inside each arc, turned around the dial centre.
         _rollPointer = Shape(null, 1, InkBrush, c => Poly(c, true, (C - 7, C - 85), (C + 7, C - 85), (C, C - 97)));
         _pitchPointer = Shape(null, 1, InkBrush, c => Poly(c, true, (C + 7, C + 85), (C - 7, C + 85), (C, C + 97)));
@@ -122,6 +129,7 @@ internal sealed class RollDial
         _low.Visible = !scanned && !tall;
         _scan.Visible = scanned;
         IconSet set = scanned ? _scan : tall ? _tall : _low;
+        _setShown = set;
         // Crashed: only the upside-down rear view (it hangs into the side view otherwise; user 2026-12-06).
         set.Side.IsVisible = !rolledOver;
         _scanRear.IsVisible = _scanSide.IsVisible = !rolledOver;
@@ -143,6 +151,102 @@ internal sealed class RollDial
             DrawZones(limits);
     }
 
+    // ---- Physics Overlay: centre-of-mass dot ----
+
+    private IconSet? _setShown;
+    private double _scanScale;
+    private const double DotR = 5.5;   // the quarters' radius; rim and halo outside it
+
+    /// <summary>The centre-of-mass symbol (user 2026-12-21), as in the world: black / white quarters, dark rim, faint white halo.</summary>
+    internal static Canvas ComDotShape() =>
+        new() { Width = 2 * DotR, Height = 2 * DotR, IsVisible = false, Children = { new ComSymbol { Width = 2 * DotR, Height = 2 * DotR } } };
+
+    /// <summary>The CoM symbol drawn as ONE image around one centre (user 2026-12-21: the quarters sat off-centre in the ring
+    /// when they were separate shapes): a white glow fading to nothing at its outer edge, a dark rim, black / white quarters.
+    /// Its box is the quarters' circle; the rim and glow draw outside it.</summary>
+    private sealed class ComSymbol : Control
+    {
+        private static readonly IBrush Glow = new RadialGradientBrush
+        {
+            GradientStops =
+            {
+                new GradientStop(Color.FromArgb(140, 255, 255, 255), 0.75),
+                new GradientStop(Color.FromArgb(0, 255, 255, 255), 1.0),
+            },
+        };
+
+        public override void Render(DrawingContext ctx)
+        {
+            double r = Math.Min(Bounds.Width, Bounds.Height) / 2;
+            var c = new Point(Bounds.Width / 2, Bounds.Height / 2);
+            ctx.DrawEllipse(Glow, null, c, r * 1.6, r * 1.6);
+            ctx.DrawEllipse(InkBrush, null, c, r * 1.13, r * 1.13);
+            for (int q = 0; q < 4; q++)   // quarter 0 = top-right, clockwise
+            {
+                double a0 = q * Math.PI / 2, a1 = a0 + Math.PI / 2;
+                var g = new StreamGeometry();
+                using (StreamGeometryContext s = g.Open())
+                {
+                    s.BeginFigure(c, true);
+                    s.LineTo(new Point(c.X + Math.Sin(a0) * r, c.Y - Math.Cos(a0) * r));
+                    s.ArcTo(new Point(c.X + Math.Sin(a1) * r, c.Y - Math.Cos(a1) * r), new Size(r, r), 0, false, SweepDirection.Clockwise);
+                    s.EndFigure(true);
+                }
+                ctx.DrawGeometry(q % 2 == 0 ? WhiteBrush : InkBrush, null, g);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Place the centre-of-mass dot in both pictures (null = hide). Called after Show. On the scanned outline it sits
+    /// where the scan says (metres x the picture's scale); on the fixed icons it is placed from the wheels: between the
+    /// tyres by the vehicle's own track / wheelbase, its height in wheel radii above the icon's ground line.
+    /// </summary>
+    public void ShowCom(ComDot? d)
+    {
+        foreach (IconSet s in new[] { _tall, _low, _scan })
+            s.RearDot.IsVisible = s.SideDot.IsVisible = false;
+        IconSet? set = _setShown;
+        if (d == null || set == null)
+            return;
+        Point? rear = null, side = null;
+        if (ReferenceEquals(set, _scan))
+        {
+            ScanShape? sh = _shapeShown;
+            double s = _scanScale, cell = ScanOutline.Cell;
+            if (sh != null && s > 0 && d.Scan is { } p && !double.IsNaN(sh.Rear.ZeroRow) && !double.IsNaN(sh.Side.ZeroRow))
+            {   // the same placement as ShowScan: rear centreline on the dial centre, side picture centred on its pivot
+                rear = new Point(C - p.L * s, C - 21 - sh.Rear.Rows * cell * s + (sh.Rear.ZeroRow - p.U / cell) * cell * s);
+                side = new Point(C - sh.Side.Cols * cell * s / 2 + (sh.Side.CentreCol + p.F / cell) * cell * s,
+                    SidePivotY - sh.Side.Rows * cell * s / 2 + (sh.Side.ZeroRow - p.U / cell) * cell * s);
+            }
+        }
+        else
+        {   // icon numbers from BuildTall / BuildLow: tyre centres, ground line, wheel radius, scale and offset
+            bool tall = ReferenceEquals(set, _tall);
+            var (halfTrack, rearGround, rearR, rs) = tall ? (18.6, 3.4, 6.9, 1.05) : (17.6, 6.5, 6.75, 1.4);
+            var (mid, halfBase, sideGround, sideR, ss, dx, dy) = tall ? (0.0, 20.7, 6.9, 6.9, 1.431, 2.45, 11.35) : (3.5, 25.7, 5.4, 6.8, 1.4, -0.25, 8.3);
+            if (!float.IsNaN(d.HeightRadii))
+            {
+                if (!float.IsNaN(d.SideRel))
+                    rear = new Point(C + rs * (-d.SideRel * halfTrack), RearPivotY + rs * (rearGround - d.HeightRadii * rearR));
+                if (!float.IsNaN(d.AlongRel))
+                    side = new Point(C + ss * (mid + d.AlongRel * halfBase + dx), SidePivotY + ss * (sideGround - d.HeightRadii * sideR + dy));
+            }
+        }
+        Put(set.RearDot, rear);
+        Put(set.SideDot, side);
+
+        static void Put(Canvas dot, Point? at)
+        {
+            if (at is not { } p || double.IsNaN(p.X) || double.IsNaN(p.Y))
+                return;
+            Canvas.SetLeft(dot, Math.Clamp(p.X, 8, Size - 8) - DotR);
+            Canvas.SetTop(dot, Math.Clamp(p.Y, 8, Size - 8) - DotR);
+            dot.IsVisible = true;
+        }
+    }
+
     // ---- scanned outline ----
 
     private const double PxPerUnit = 2;   // bitmap pixels per dial unit (the dial is scaled by a Viewbox)
@@ -155,6 +259,7 @@ internal sealed class RollDial
         double cell = ScanOutline.Cell;
         double len = shape.Side.Cols * cell, wid = shape.Rear.Cols * cell, hgt = Math.Max(shape.Rear.Rows, shape.Side.Rows) * cell;
         double s = Math.Min(84 / len, Math.Min(64 / wid, 50 / hgt));   // dial units per metre (same as the preview)
+        _scanScale = s;
         // Rear: bottom 21 units above the dial centre, centreline on the dial centre.
         Place(_scanRear, _scanRearRed, shape.Rear, s, C - shape.Rear.CentreCol * cell * s, C - 21 - shape.Rear.Rows * cell * s);
         // Side: centred on its pivot.

@@ -17,7 +17,7 @@ internal static partial class WheelControl
     private static readonly DigitalInput ChartKey = PluginKeys.Get("infoPanel", "Keyboard::Numpad9");
     private static bool _chartWasDown;
     private static volatile bool _chartOn;
-    private const double ChartW = 466;
+    private const double ChartW = 436;   // user 2026-12-21: was 466; narrower so the left panel clears the SPD box at 100 % HUD
 
     private static Border? _chartPanel;
     // Made on first use (UI thread). A static Avalonia brush is built when the plugin loads, before the
@@ -30,7 +30,7 @@ internal static partial class WheelControl
     private static void ChartKeyCheck(InputDeviceManager dm)
     {
         bool down = dm.Keyboard?.GetDigitalState(ChartKey) ?? false;
-        if (down && !_chartWasDown && _seatedVehicle != null)
+        if (down && !_chartWasDown && (_seatedVehicle != null || OverlayOn))   // on foot only with the Physics Overlay on (user 2026-12-21)
         {
             _chartOn = !_chartOn;
             Log.Write($"Metrics panel {(_chartOn ? "on" : "off")}.");
@@ -43,13 +43,13 @@ internal static partial class WheelControl
     {
         // Info panel (user 2026-12-12): vehicle specs on top, Sherpa metrics below, one panel on Numpad9.
         var col = new StackPanel { MinWidth = ChartW };
-        col.Children.Add(BuildLagMeter(text));   // user 2026-12-14: Lagometer on top, specs etc. below (LagMeter.cs)
+        col.Children.Add(_chartLag = BuildLagMeter(text));   // user 2026-12-14: Lagometer on top, specs etc. below (LagMeter.cs)
         if (_specList != null)
         {
             _specList.Margin = new Thickness(0, SectionGap, 0, 0);
             col.Children.Add(_specList);
         }
-        Control metrics = SectionHead("Sherpa Metrics");
+        Control metrics = _chartMetricsHead = SectionHead("Sherpa Metrics");
         metrics.Margin = new Thickness(0, SectionGap, 0, 3);
         col.Children.Add(metrics);
         col.Children.Add(_cmpHost = new StackPanel());
@@ -69,6 +69,7 @@ internal static partial class WheelControl
         _chartPanel.IsVisible = _chartOn;
         if (!_chartOn || _cmpHost == null)
             return;
+        ChartOnFoot(false);
         UpdateLagMeter();
         string key = CompareKey();
         if (key == _cmpShown)
@@ -80,4 +81,14 @@ internal static partial class WheelControl
 
     private static StackPanel? _cmpHost;
     private static string _cmpShown = "";
+    private static Control? _chartLag, _chartMetricsHead;
+
+    /// <summary>On foot (Physics Overlay): Vehicle Specs only - the Lagometer and Sherpa Metrics are about the driven vehicle.</summary>
+    private static void ChartOnFoot(bool onFoot)
+    {
+        if (_chartLag != null) _chartLag.IsVisible = !onFoot;
+        if (_chartMetricsHead != null) _chartMetricsHead.IsVisible = !onFoot;
+        if (_cmpHost != null) _cmpHost.IsVisible = !onFoot;
+        if (_specList != null) _specList.Margin = new Thickness(0, onFoot ? 0 : SectionGap, 0, 0);
+    }
 }

@@ -23,7 +23,7 @@ namespace SE2Drivetrain.Game;
 [FeatureDeclarations]
 internal static class Hooks
 {
-    public static Feature Main = null!, Skid = null!, Seat = null!, AntiRoll = null!, Pathfinder = null!, PathGps = null!, ClimbHelp = null!, PitchControl = null!, BrakeLights = null!, SkidMotor = null!;
+    public static Feature Main = null!, Skid = null!, Seat = null!, AntiRoll = null!, Pathfinder = null!, PathGps = null!, ClimbHelp = null!, PitchControl = null!, BrakeLights = null!, SkidMotor = null!, PhysicsOverlay = null!;
 
     private const string WheelType = "Keen.Game2.Simulation.WorldObjects.CubeBlocks.MechanicalBlocks.Wheels.WheelCornerModuleComponent";
 
@@ -127,6 +127,12 @@ internal static class Hooks
             f.Postfix("Keen.Game2.Client.UI.MapScreen.GPSViewModel", "set_SelectedMarker", typeof(WheelControl), nameof(WheelControl.GpsSelectedPostfix));
             WheelControl.MarkersConfigField = f.NeedField("Keen.Game2.Client.UI.MapScreen.GPSViewModel", "_markersConfiguration");
         }, Pathfinder);
+        // Physics Overlay (Num6, user 2026-12-21): centre-of-mass dot of the vehicle you look at (on foot), camera ray for the pick.
+        PhysicsOverlay = Feature.Define("Physics Overlay (centre of mass)", f =>
+        {
+            WheelControl.Ui3dRenderField = f.NeedField("Keen.Game2.Client.GameSystems.UI3D.UI3DSessionComponent", "_renderContracts");
+            f.Postfix("Keen.Game2.Client.GameSystems.UI3D.UI3DSessionComponent", "UpdateTransform", typeof(WheelControl), nameof(WheelControl.PhysicsDrawPostfix));
+        }, AntiRoll);
     }
 
     /// <summary>Engine thread, 1 Hz (called by the plugin's pump).</summary>

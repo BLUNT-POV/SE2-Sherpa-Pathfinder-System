@@ -56,6 +56,7 @@ internal static partial class WheelControl
             return;
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
         RunAntiRoll(server, now);
+        Hooks.PhysicsOverlay.Run(() => StepPhysicsOverlay(server, now));   // Num6: any grid, measure only
         Hooks.BrakeLights.Run(() => StepBrakeLights(server, now));   // any wheeled vehicle, set up or not
         // Measure-only ray scanner (own ~3 ms budget, not counted in the anti-roll cost below).
         long scanStarted = System.Diagnostics.Stopwatch.GetTimestamp();

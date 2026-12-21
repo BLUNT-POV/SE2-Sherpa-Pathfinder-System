@@ -75,7 +75,7 @@ internal static partial class WheelControl
             g.Children.Add(new TextBlock { Text = group, Foreground = label, FontSize = 10, FontWeight = FontWeight.Bold, HorizontalAlignment = HorizontalAlignment.Center });
             var gr = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
             foreach (var (name, n, txt) in bars)
-                gr.Children.Add(Column(name, new[] { (n, Math.Max(5, n), ChartOnBrush, txt) }, label, text, 58));   // own scale per bar: counts differ in kind
+                gr.Children.Add(Column(name, new[] { (n, Math.Max(5, n), ChartOnBrush, txt) }, label, text, 54));   // 54 (was 58, user 2026-12-21: fits ChartW 436); own scale per bar: counts differ in kind
             g.Children.Add(gr);
             row.Children.Add(g);
         }

@@ -99,6 +99,7 @@ internal static partial class WheelControl
             goto Show;
         rows.Add((null, "Display"));
         rows.Add((PluginKeys.Label("rollGauge", "Keyboard::Numpad8"), "Key Panel: Hide"));
+        rows.Add((PluginKeys.Label("physicsOverlay", "Keyboard::Numpad6"), OverlayOn ? "Physics Overlay: On" : "Physics Overlay: Off"));   // any vehicle (user 2026-12-21)
         if (sherpa)
             rows.Add((PluginKeys.Label("dial", "Keyboard::NumpadDivide"), _dialOn ? "Gauge: On" : "Gauge: Off"));
         if (sherpa)
@@ -127,6 +128,28 @@ internal static partial class WheelControl
                 rows.Add(($"{PluginKeys.Label("mapZoomIn", "Keyboard::NumpadAdd")}/{PluginKeys.Label("mapZoomOut", "Keyboard::NumpadSubtract")}", $"Map Zoom: {ZoomLabel()}"));
         }
     Show:
+        ShowKeyRows(rows);
+    }
+
+    /// <summary>On foot with the Physics Overlay on (user 2026-12-21): its own short Key Panel.</summary>
+    private static void UpdateFootKeyList()
+    {
+        // Always on screen on foot (user 2026-12-21: no fade - it shows the key and that the plugin is installed).
+        var rows = new List<(string? Key, string What)>
+        {
+            (null, "On Foot"),
+            (PluginKeys.Label("physicsOverlay", "Keyboard::Numpad6"), OverlayOn ? "Physics Overlay: On" : "Physics Overlay: Off"),
+        };
+        if (OverlayOn)   // Num9 on foot works only with the overlay on
+            rows.Add((PluginKeys.Label("infoPanel", "Keyboard::Numpad9"), _chartOn ? "Specs & Metrics: On" : "Specs & Metrics: Off"));
+        ShowKeyRows(rows);
+    }
+
+    /// <summary>Rebuild the Key Panel rows (only when they changed). Key = null marks a heading.</summary>
+    private static void ShowKeyRows(List<(string? Key, string What)> rows)
+    {
+        if (_keyList == null)
+            return;
         string shown = string.Join("|", rows.Select(r => r.Key + r.What));
         if (shown == _keyListShown)
             return;
@@ -192,7 +215,9 @@ internal static partial class WheelControl
         VehicleLimits? l = g?.Limits;
         if (l == null)
             rows.Add(("", v.SetUp ? "Reading Vehicle..." : "Vehicle Not Set Up"));
-        else
+        if (FreshSnap(v.Name) is { } ps)
+            AddWeightRows(rows, ps);   // user 2026-12-21 (Physics Overlay): any vehicle
+        if (l != null)
         {
             // Only what Sherpa changes (user 2026-12-08: "no comparison of on/off, what is the point of half the panel").
             // Tipping over sideways is the vehicle's own and the same either way: one line.
@@ -210,13 +235,52 @@ internal static partial class WheelControl
         if (_baseClimbDeg.TryGetValue(v.Name, out float climbDeg))
             rows.Add(("Pathfinder Plans Climbs Up To", $"{climbDeg:0}° (planned from the stock vehicle)"));
         string shown = v.Name + (v.ModesOn ? "|on|" : "|off|") + string.Join("|", rows.Select(r => r.Label + r.Value)) + "|" + CompareKey();
-        if (shown == _specShown)
+        ShowSpecRows(v.Name, rows, shown);
+    }
+
+    /// <summary>Weight and centre-of-mass height (Physics Overlay, user 2026-12-21; speed not added).</summary>
+    private static void AddWeightRows(List<(string Label, string Value)> rows, PhysicsSnap s)
+    {
+        rows.Add(("Weight", $"{s.MassKg:N0} kg"));
+        rows.Add(("Centre of Mass Height", float.IsNaN(s.Height) ? "No Ground Below" : $"{s.Height:0.00} m above the ground"));
+    }
+
+    /// <summary>On foot with the Physics Overlay: the specs of the vehicle you look at, updating as you build.</summary>
+    private static void UpdateFootSpecCard()
+    {
+        if (_specList == null)
+            return;
+        var rows = new List<(string Label, string Value)>();
+        PhysicsSnap? s = FreshSnap(null);
+        if (s == null)
+            rows.Add(("", "Look at a Vehicle"));
+        else
+        {
+            AddWeightRows(rows, s);
+            if (s.Limits is { } l)
+                rows.Add(("Tip Limits", $"{l.Left:0}° / {l.Right:0}° sideways, {l.NoseUp:0}° nose up, {l.NoseDown:0}° nose down"));
+            else
+                rows.Add(("Tip Limits", "Needs Wheels on Both Sides, Front and Back"));
+            if (!float.IsNaN(s.ClimbDeg))
+                rows.Add(("Pathfinder Plans Climbs Up To", $"{s.ClimbDeg:0}° (from the wheels' torque)"));
+        }
+        string name = s?.Name ?? "";
+        ShowSpecRows(name, rows, "foot|" + name + "|" + string.Join("|", rows.Select(r => r.Label + r.Value)));
+    }
+
+    /// <summary>Rebuild the spec card (only when what it shows changed).</summary>
+    private static void ShowSpecRows(string name, List<(string Label, string Value)> rows, string shown)
+    {
+        if (_specList == null || shown == _specShown)
             return;
         _specShown = shown;
         _specList.Children.Clear();
         _specList.Children.Add(SectionHead("Vehicle Specs"));
-        _specList.Children.Add(new TextBlock { Text = v.Name, Foreground = _keyText, FontSize = 11, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 0, 0, 2) });
-        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,10,Auto") };
+        if (name.Length > 0)
+            _specList.Children.Add(new TextBlock { Text = name, Foreground = _keyText, FontSize = 11, FontWeight = FontWeight.Bold, Margin = new Thickness(0, 0, 0, 2) });
+        // User 2026-12-21: the left panel is no wider than the Lagometer chart / Metrics table (ChartW), so at 100 % HUD it
+        // clears the SPD box; long values (Warning and Assist Angles) wrap onto a second line instead of widening it.
+        var grid = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,10,*"), Width = ChartW, HorizontalAlignment = HorizontalAlignment.Left };
         int r = 0;
         foreach (var (label, value) in rows)
         {
@@ -224,7 +288,7 @@ internal static partial class WheelControl
             var lt = new TextBlock { Text = label, Foreground = _keyLabel, FontSize = 10, Margin = new Thickness(0, 1.5) };
             Grid.SetRow(lt, r); Grid.SetColumn(lt, 0);
             grid.Children.Add(lt);
-            var vt = new TextBlock { Text = value, Foreground = _keyText, FontSize = 10, Margin = new Thickness(0, 1.5) };
+            var vt = new TextBlock { Text = value, Foreground = _keyText, FontSize = 10, Margin = new Thickness(0, 1.5), TextWrapping = TextWrapping.Wrap };
             Grid.SetRow(vt, r); Grid.SetColumn(vt, 2);
             grid.Children.Add(vt);
             r++;
@@ -277,6 +341,7 @@ internal static partial class WheelControl
             Dispatcher.UIThread.Post(ApplyGaugeVisibility);
         }
         _dialWasDown = dialDown;
+        Hooks.PhysicsOverlay.Run(() => OverlayKeyCheck(dm));   // Num6, seated and on foot
         ChartKeyCheck(dm);
         MapKeyCheck(dm);   // route minimap (MiniMap.cs)
         bool sh = dm.Keyboard?.GetDigitalState(SherpaKey) ?? false;
@@ -351,19 +416,21 @@ internal static partial class WheelControl
     {
         try
         {
-            if ((_gaugeOn || _specOn || _helpOn || _chartOn || _mapOn || _seatedVehicle != null) && _gaugePanel == null && !BuildGauge())
+            bool onFoot = _seatedVehicle == null && InWorld();   // the on-foot panel is always shown in a world
+            if ((_gaugeOn || _specOn || _helpOn || _chartOn || _mapOn || _seatedVehicle != null || OverlayOn || onFoot) && _gaugePanel == null && !BuildGauge())
             {
-                if (_seatedVehicle != null)
+                if (_seatedVehicle != null || onFoot)
                 {   // seated: keep what was asked for and try again (GaugeKeyCheck), or the button would never appear
                     Interlocked.Exchange(ref _screenRetryMs, Environment.TickCount64 + 500);
                     return;
                 }
                 _gaugeOn = _specOn = _helpOn = _chartOn = _mapOn = false;   // screen not ready: the next press tries again
+                OverlayOn = false;
                 Log.Write("Anti-roll gauge: game screen not ready, press the key again.");
                 return;
             }
             // Seated, the timer keeps running with every panel hidden: the "Key Panel: Show" hint needs it (user 2026-12-14).
-            if (_gaugeOn || _specOn || _helpOn || _chartOn || _mapOn || (_gaugePanel != null && _seatedVehicle != null))
+            if (_gaugeOn || _specOn || _helpOn || _chartOn || _mapOn || OverlayOn || onFoot || (_gaugePanel != null && _seatedVehicle != null))
                 _gaugeTimer!.Start();
             else
                 _gaugeTimer?.Stop();
@@ -375,6 +442,76 @@ internal static partial class WheelControl
         }
     }
 
+
+    // Sherpa follows the game's own HUD (user 2026-12-21, "Better fix"). Game2's ScreenManager hides its HUD screens
+    // (IsVisible = false) under the Esc menu, dialogs and the loading/unloading screen (VRage.UI ScreenManager:
+    // SuspendScreens / CanHideScreen, layers Bottom..Top), and when the player hides the HUD (UIVisible).
+    private static readonly string[] GameHudTypes =
+    {
+        "Keen.Game2.Client.UI.HUD.Cockpit.CockpitHUDScreen",
+        "Keen.Game2.Client.UI.HUD.Character.CharacterHUDScreen",
+    };
+    private static readonly List<Control> _gameHuds = new();
+    private static bool _gameHudEverFound, _gameHudWasShown = true;
+    private static long _gameHudSearchMs;
+
+    /// <summary>UI thread: true while one of the game's own HUD screens is shown. If the game's HUD was never found
+    /// (e.g. renamed by a game update) it returns true, so Sherpa works as before.</summary>
+    private static bool GameHudShown()
+    {
+        _gameHuds.RemoveAll(c => c.Parent == null);   // a closed screen is taken off its layer panel
+        long now = Environment.TickCount64;
+        if (_gameHuds.Count < GameHudTypes.Length && now - _gameHudSearchMs > 1000)
+        {
+            _gameHudSearchMs = now;
+            FindGameHuds();
+        }
+        if (!_gameHudEverFound)
+            return true;
+        bool shown = false;
+        foreach (Control c in _gameHuds)
+            if (c.IsVisible && c.Opacity > 0)
+            {
+                shown = true;
+                break;
+            }
+        if (shown != _gameHudWasShown)
+        {
+            _gameHudWasShown = shown;
+            Log.Write(shown ? "HUD: game HUD shown - Sherpa panels back." : "HUD: game HUD hidden (menu, dialog or loading) - Sherpa panels hidden.");
+        }
+        return shown;
+    }
+
+    /// <summary>Looks for the game's HUD screens on the main window's screen layers. Stops at any screen, so it stays shallow.</summary>
+    private static void FindGameHuds()
+    {
+        var top = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.MainWindow;
+        if (top == null)
+            return;
+        var queue = new Queue<(Avalonia.Visual v, int depth)>();
+        queue.Enqueue((top, 0));
+        while (queue.Count > 0)
+        {
+            var (v, depth) = queue.Dequeue();
+            string name = v.GetType().FullName ?? "";
+            if (v is Control c && Array.IndexOf(GameHudTypes, name) >= 0)
+            {
+                if (!_gameHuds.Contains(c))
+                    _gameHuds.Add(c);
+                if (!_gameHudEverFound)
+                {
+                    _gameHudEverFound = true;
+                    Log.Write($"HUD: found the game's HUD ({v.GetType().Name}) - Sherpa panels follow it.");
+                }
+                continue;
+            }
+            if (depth >= 14 || v is OverlayLayer || (depth > 0 && name.EndsWith("Screen", StringComparison.Ordinal)))
+                continue;
+            foreach (Avalonia.Visual child in Avalonia.VisualTree.VisualExtensions.GetVisualChildren(v))
+                queue.Enqueue((child, depth + 1));
+        }
+    }
 
     private static bool BuildGauge()
     {
@@ -389,7 +526,8 @@ internal static partial class WheelControl
         _tippingBrush = new SolidColorBrush(Color.FromRgb(255, 80, 70));
         // Readable on any ground (user 2026-12-06: white text vanishes on snow): every text group sits on
         // a tight dark plate, the same shade as the dial disc - like the game's own SPD / ALT boxes.
-        var plate = new SolidColorBrush(Color.FromArgb(184, 10, 10, 10));
+        // 12-21 (user): darker, to match the game's own health / energy panel (dark slate, ground barely showing through).
+        var plate = new SolidColorBrush(Color.FromArgb(235, 20, 26, 30));
         Border Plate(Control inner) => new()
         {
             Child = inner, Background = plate, CornerRadius = new CornerRadius(3), Padding = new Thickness(5, 1),
@@ -459,6 +597,11 @@ internal static partial class WheelControl
         _keyRule = new SolidColorBrush(Color.FromArgb(130, 235, 235, 235));
         _chartPanel = BuildChart(text, plate);
         _offPanel = Plain(_offStack = new StackPanel { Spacing = 3 });
+        // Physics Overlay on foot: the CoM symbol as a flat screen picture, a little see-through (user 2026-12-21).
+        _comSymbol = RollDial.ComDotShape();
+        _comSymbol.Opacity = 0.85;
+        _comSymbol.IsHitTestVisible = false;
+        layer.Children.Add(_comSymbol);
         layer.Children.Add(_offPanel);
         layer.Children.Add(_chartPanel);
         layer.Children.Add(_gaugePanel);
@@ -475,6 +618,7 @@ internal static partial class WheelControl
     {
         try
         {
+            UpdateComSymbol();   // hides the on-foot CoM symbol once the overlay is off or you sit down
             if (_gaugePanel == null)
                 return;
             Vehicle? seated = _seatedVehicle;
@@ -485,6 +629,21 @@ internal static partial class WheelControl
             // the key panel (route keys) without dial, specs or metrics.
             bool sherpaOff = seated != null && seated.SetUp && SherpaOff;
             bool bothOff = sherpaOff && !_pathOn;
+            if (!InWorld() || !GameHudShown())
+            {   // User 2026-12-21: panels stayed on the Esc menu, exit dialog and Unloading screen - follow the game's HUD
+                SetPanelsVisible(false, false, false);
+                if (_chartPanel != null)
+                    _chartPanel.IsVisible = false;
+                if (_mapPanel != null)
+                    _mapPanel.IsVisible = false;
+                ShowOffLine(false);
+                return;
+            }
+            if (seated == null && InWorld() && !TerminalOpen())
+            {
+                ShowFootPanels();   // Physics Overlay on foot (user 2026-12-21)
+                return;
+            }
             if (seated == null || name == null || TerminalOpen() || bothOff)
             {
                 SetPanelsVisible(false, false, false);
@@ -519,6 +678,7 @@ internal static partial class WheelControl
             if (dial)
             {
                 UpdateCluster(seated, g);
+                _dial!.ShowCom(OverlayOn ? FreshSnap(seated.Name)?.Dot : null);   // Physics Overlay: CoM in both pictures
                 _warnPlate!.IsVisible = !string.IsNullOrEmpty(_warnWord!.Text);
             }
             PositionGauge();
@@ -643,8 +803,29 @@ internal static partial class WheelControl
         {   // left edge, upper-middle: clear of the dial (bottom centre) and the key list (right)
             _chartPanel.Measure(Size.Infinity);
             Canvas.SetLeft(_chartPanel, 14);
-            Canvas.SetTop(_chartPanel, screen.Height * 0.30);
+            Canvas.SetTop(_chartPanel, screen.Height * 0.25);   // user 2026-12-21: was 0.30; the full steering table reached the status panel
         }
+        // Ecosystem (user 2026-12-21): the panels follow GPS HUD Control's HUD size, each towards the edge it is
+        // fixed to. Read every update, so a change shows within a tick. The Gauge keeps its own size.
+        FollowHudSize(_keysPanel, 1, 1);    // right edge, bottom fixed (seated and on foot)
+        FollowHudSize(_chartPanel, 0, 0);   // left edge, top fixed: Lagometer + Vehicle Specs + Sherpa Metrics
+    }
+
+    /// <summary>Draw a panel at the shared HUD size (SE2Ecosystem.HudScale), shrunk towards (x, y) of itself so it stays
+    /// at its place. Only the drawing is scaled. User 2026-12-21: the panels' main text (FontSize 10) reads at the HUD
+    /// status-bar size (14) at 100 %, so the whole panel draws at 14/10 times the HUD size. User 2026-12-21 run 9: at
+    /// 100 % the panels draw at the 75 % size, so the left panel clears the mission panel, control hints and bars.</summary>
+    private const double PanelTextScale = 14.0 / 10.0;
+    private const double PanelHudSizeCap = 0.75;
+    private static void FollowHudSize(Control? panel, double x, double y)
+    {
+        if (panel == null)
+            return;
+        double f = System.Math.Min(SE2Ecosystem.HudScale.Factor, PanelHudSizeCap) * PanelTextScale;
+        if (panel.RenderTransform is ScaleTransform now && now.ScaleX == f)
+            return;
+        panel.RenderTransformOrigin = new RelativePoint(x, y, RelativeUnit.Relative);
+        panel.RenderTransform = new ScaleTransform(f, f);
     }
 
     /// <summary>Sherpa OFF (user 2026-12-12): dial, keys, specs, metrics and banners hidden; one small line, right edge.</summary>
@@ -681,6 +862,29 @@ internal static partial class WheelControl
         Size s = _offPanel.DesiredSize;
         Canvas.SetLeft(_offPanel, Math.Max(0, screen.Width - s.Width - KeysRightMargin));
         Canvas.SetTop(_offPanel, Math.Max(0, screen.Height * KeysBottomShare - s.Height));
+        FollowHudSize(_offPanel, 1, 1);   // in the Key Panel's place, so the same size and corner
+    }
+
+    /// <summary>On foot, Physics Overlay on: the short Key Panel, and Num9 Specs for the vehicle you look at. Nothing else.</summary>
+    private static void ShowFootPanels()
+    {
+        SetPanelsVisible(false, false, false);
+        if (_mapPanel != null)
+            _mapPanel.IsVisible = false;
+        ShowOffLine(false);
+        if (_keysPanel != null)
+            _keysPanel.IsVisible = true;
+        UpdateFootKeyList();
+        if (_chartPanel != null)
+        {
+            _chartPanel.IsVisible = _chartOn && OverlayOn;
+            if (_chartOn && OverlayOn)
+            {
+                ChartOnFoot(true);
+                UpdateFootSpecCard();
+            }
+        }
+        PositionGauge();
     }
 
     private static void SetPanelsVisible(bool cluster, bool spec, bool help)

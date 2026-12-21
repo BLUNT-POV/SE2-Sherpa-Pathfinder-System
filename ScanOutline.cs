@@ -4,15 +4,21 @@ namespace SE2Drivetrain;
 /// One view of a scanned vehicle as cells of 0.1 m: '.' empty, '#' body, 'W' glass, 'O' tyre,
 /// 'G' / 'M' / 'I' turret (Gatling / missile / interior, from the drawn art). Row 0 = top. Immutable once published.
 /// Rear view: column 0 = the vehicle's left side; CentreCol = where the centreline falls (in columns).
-/// Side view: column 0 = the back, front on the right.
+/// Side view: column 0 = the back, front on the right; CentreCol = where the scan frame's forward 0 falls.
+/// ZeroRow = the row where the scan frame's height 0 falls (the Physics Overlay places the centre of mass with it).
 /// </summary>
-internal sealed record ScanView(int Cols, int Rows, char[] Cells, double CentreCol)
+internal sealed record ScanView(int Cols, int Rows, char[] Cells, double CentreCol, double ZeroRow = double.NaN)
 {
     public char At(int r, int c) => r >= 0 && c >= 0 && r < Rows && c < Cols ? Cells[r * Cols + c] : '.';
 }
 
 /// <summary>The scanned outline of one vehicle (published by the scanner, read by the dial).</summary>
-internal sealed record ScanShape(string Vehicle, ScanView Rear, ScanView Side, long Id);
+internal sealed record ScanShape(string Vehicle, ScanView Rear, ScanView Side, long Id, ScanFrame? Frame = null);
+
+/// <summary>The scan's vehicle frame in GRID-LOCAL space (origin, left / up / forward axes). A point at (left l, up u, forward f):
+/// rear column = CentreCol - l / Cell, side column = CentreCol + f / Cell, row = ZeroRow - u / Cell.</summary>
+internal sealed record ScanFrame(Keen.VRage.Library.Mathematics.Vector3 OriginL, Keen.VRage.Library.Mathematics.Vector3 LeftL,
+    Keen.VRage.Library.Mathematics.Vector3 UpL, Keen.VRage.Library.Mathematics.Vector3 FwdL);
 
 /// <summary>
 /// Plain rules that turn raw scan cells into the dial outline: trim, then turrets. The scan only sees a
@@ -26,7 +32,7 @@ internal static class ScanOutline
     public const float Cell = 0.1f;
 
     /// <summary>Trim empty rows/columns; centreCol is the centreline column before trimming.</summary>
-    public static ScanView Trim(char[,] g, double centreCol)
+    public static ScanView Trim(char[,] g, double centreCol, double zeroRow = double.NaN)
     {
         int rows = g.GetLength(0), cols = g.GetLength(1);
         int r0 = rows, r1 = -1, c0 = cols, c1 = -1;
@@ -40,7 +46,7 @@ internal static class ScanOutline
         for (int r = 0; r < h; r++)
             for (int c = 0; c < w; c++)
                 cells[r * w + c] = g[r0 + r, c0 + c];
-        return new ScanView(w, h, cells, centreCol - c0);
+        return new ScanView(w, h, cells, centreCol - c0, zeroRow - r0);
     }
 
     /// <summary>Replace every scanned turret dome ('G' Gatling, 'M' missile) by its art.</summary>
@@ -141,6 +147,6 @@ internal static class ScanOutline
         for (int r = 0; r < rows.Count; r++)
             for (int c = 0; c < cols; c++)
                 g[r, c] = rows[r][c];
-        return Trim(g, centre);
+        return Trim(g, centre, v.ZeroRow + rows.Count - v.Rows);   // rows added on top move height 0 down
     }
 }
