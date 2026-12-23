@@ -27,6 +27,10 @@ Copy-Item (Join-Path $repo "docs") $stage -Recurse
 $harmonyLicense = Join-Path $repo "tools\0Harmony-LICENSE.txt"
 if (-not (Test-Path $harmonyLicense)) { throw "tools\0Harmony-LICENSE.txt is missing; it must ship with 0Harmony.dll. Copy it from the skill's templates folder." }
 Copy-Item $harmonyLicense $stage
+# The block shape reader (Game\BlockPicture.cs) is based on MIT code: its licence text travels too.
+$shapesLicense = Join-Path $repo "tools\BlockShapes-LICENSE.txt"
+if (-not (Test-Path $shapesLicense)) { throw "tools\BlockShapes-LICENSE.txt is missing; it must ship with the plugin." }
+Copy-Item $shapesLicense $stage
 
 # The game build the DLL was compiled against (this machine's Game2Dir), for the launcher.
 $props = Join-Path $repo "Game2Dir.local.props"

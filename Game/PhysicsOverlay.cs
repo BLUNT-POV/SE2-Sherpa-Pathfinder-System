@@ -352,7 +352,7 @@ internal static partial class WheelControl
             height = GroundBelow(server, grid, com);   // no wheels (half-built, a base): straight down to the ground
 
         ScanPoint? scan = null;
-        if (seated && ScanShapes.TryGetValue(name, out ScanShape? shape) && shape.Frame is { } fr)
+        if (seated && ScanShapes.TryGetValue(grid, out ScanShape? shape) && shape.Frame is { } fr)
         {
             Vector3 d = CubeGridCoords.WorldToLocal(com, t) - fr.OriginL;
             static float Along(Vector3 d, Vector3 axis) => axis.Dot(axis) > 1e-6f ? d.Dot(axis) / axis.Dot(axis) : float.NaN;

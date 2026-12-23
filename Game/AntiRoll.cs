@@ -31,9 +31,9 @@ internal static partial class WheelControl
 
     /// <summary>Wheels whose live stiffness anti-roll currently raises, with the value written.</summary>
     private static readonly ConcurrentDictionary<WheelCornerModuleComponent, float> _antiRolled = new();
-    private static readonly ConcurrentDictionary<string, (float Shape, bool Powered)> _shapes = new();
+    private static readonly ConcurrentDictionary<CubeGridComponent, (float Shape, bool Powered)> _shapes = new();
     /// <summary>Per vehicle: block count at the last scan, the count last seen, and when it last changed.</summary>
-    private static readonly Dictionary<string, (int Scanned, int Seen, long ChangedMs)> _blockCounts = new();
+    private static readonly Dictionary<CubeGridComponent, (int Scanned, int Seen, long ChangedMs)> _blockCounts = new();
     private static long _antiRollAtMs, _antiRollLogMs;
 
     /// <summary>Harmony postfix on Scene.Tick: only the server scene, throttled to ~20 Hz.</summary>
@@ -550,40 +550,46 @@ internal static partial class WheelControl
         // Measure-only (preview of a real vehicle outline for the dial, user 2026-12-06): once per
         // vehicle, the block layout goes to the log. Nothing on screen uses it yet.
         // Power off -> on (Y) rescans, like the icon shape below.
-        bool wasOn = _scanPowered.TryGetValue(v.Name, out bool on) ? on : powered;
-        _scanPowered[v.Name] = powered;
+        bool wasOn = _scanPowered.TryGetValue(grid, out bool on) ? on : powered;
+        _scanPowered[grid] = powered;
         if (powered && !wasOn)
-            _outlined.Remove(v.Name);
+            _outlined.Remove(grid);
+        // Sherpa switched back on (Num7): rescan the vehicle you sit in, e.g. after a new paint job (user 2026-12-23).
+        if (_rescanSeated && _seatedVehicle?.Name == v.Name && !IsSeatedTwin(v, grid))
+        {
+            _rescanSeated = false;
+            _outlined.Remove(grid);
+        }
         // Rebuilt (user 2026-12-09): the block count changed and then held still for 2 s -> rescan
         // outline and icon shape, no power cycle needed.
         try
         {
             int blocks = grid.CubeBlockStorage.CubeBlockCount;
             long tMs = Environment.TickCount64;
-            if (!_blockCounts.TryGetValue(v.Name, out var bc))
-                _blockCounts[v.Name] = (blocks, blocks, tMs);
+            if (!_blockCounts.TryGetValue(grid, out var bc))
+                _blockCounts[grid] = (blocks, blocks, tMs);
             else if (blocks != bc.Seen)
-                _blockCounts[v.Name] = (bc.Scanned, blocks, tMs);
+                _blockCounts[grid] = (bc.Scanned, blocks, tMs);
             else if (blocks != bc.Scanned && tMs - bc.ChangedMs > 2000)
             {
-                _blockCounts[v.Name] = (blocks, blocks, tMs);
-                _outlined.Remove(v.Name);
-                _shapes.TryRemove(v.Name, out _);
+                _blockCounts[grid] = (blocks, blocks, tMs);
+                _outlined.Remove(grid);
+                _shapes.TryRemove(grid, out _);
                 Log.Write($"Vehicle '{v.Name}' changed: {bc.Scanned} -> {blocks} blocks, rescanning.");
             }
         }
         catch { }
-        if (_outlined.Add(v.Name))
+        if (_outlined.Add(grid))
             try { LogOutline(grid, hubSum / wheels.Count, up, forward, left, wheels, v.Name); }
             catch (Exception ex) { Log.Write($"Outline '{v.Name}' skipped: {ex.GetType().Name} {ex.Message}"); }
         // Icon shape: measured when the vehicle is first seen, then again only when it is powered back
         // on (Y) after being off - never while driving (user 2026-12-06: flipping icons look cheap).
         if (limits != null)
         {
-            float shape = _shapes.TryGetValue(v.Name, out var known) && !(powered && !known.Powered) ? known.Shape : limits.Shape;
-            if (!_shapes.TryGetValue(v.Name, out var before) || before.Shape != shape)
-                Log.Write($"Vehicle shape '{v.Name}': {shape:F0} deg ({(shape < RollDial.TallBelowDeg ? "tall" : "low")} icon){(known.Powered || !_shapes.ContainsKey(v.Name) ? "" : " - re-measured after power on")}.");
-            _shapes[v.Name] = (shape, powered);
+            float shape = _shapes.TryGetValue(grid, out var known) && !(powered && !known.Powered) ? known.Shape : limits.Shape;
+            if (!_shapes.TryGetValue(grid, out var before) || before.Shape != shape)
+                Log.Write($"Vehicle shape '{v.Name}': {shape:F0} deg ({(shape < RollDial.TallBelowDeg ? "tall" : "low")} icon){(known.Powered || !_shapes.ContainsKey(grid) ? "" : " - re-measured after power on")}.");
+            _shapes[grid] = (shape, powered);
             limits = limits with { Shape = shape };
         }
         // Inclinometer: tilt against the horizon (slope + body lean) from the gravity acting on the

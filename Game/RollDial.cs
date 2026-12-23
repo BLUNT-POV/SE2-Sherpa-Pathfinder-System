@@ -121,7 +121,7 @@ internal sealed class RollDial
     public void Show(string? vehicle, float roll, float pitch, VehicleLimits? limits, IBrush? rollPointer, IBrush? pitchPointer, bool rolledOver, IBrush? overBrush)
     {
         bool tall = PickTall(vehicle, limits);
-        ScanShape? shape = vehicle != null && WheelControl.ScanShapes.TryGetValue(vehicle, out ScanShape? sh) ? sh : null;
+        ScanShape? shape = vehicle != null ? WheelControl.SeatedScan() : null;
         if (shape != null && !ReferenceEquals(shape, _shapeShown))
             ShowScan(shape);
         bool scanned = shape != null;
@@ -249,7 +249,7 @@ internal sealed class RollDial
 
     // ---- scanned outline ----
 
-    private const double PxPerUnit = 2;   // bitmap pixels per dial unit (the dial is scaled by a Viewbox)
+    private const double PxPerUnit = ScanOutline.PxPerUnit;
     private const int Pad = 2;            // empty pixels round the picture, room for the dark rim
 
     /// <summary>UI thread: draw a newly published scan into fresh bitmaps (a bitmap's texture is read once).</summary>
@@ -257,13 +257,37 @@ internal sealed class RollDial
     {
         _shapeShown = shape;
         double cell = ScanOutline.Cell;
-        double len = shape.Side.Cols * cell, wid = shape.Rear.Cols * cell, hgt = Math.Max(shape.Rear.Rows, shape.Side.Rows) * cell;
-        double s = Math.Min(84 / len, Math.Min(64 / wid, 50 / hgt));   // dial units per metre (same as the preview)
+        double s = ScanOutline.UnitsPerMetre(shape);
         _scanScale = s;
+        if (shape.Solid is { } solid)
+        {   // the same places as the outline below: both use the scan's cells
+            PlaceSolid(_scanRear, _scanRearRed, solid.Rear, C - shape.Rear.CentreCol * cell * s, C - 21 - shape.Rear.Rows * cell * s, cell * s);
+            PlaceSolid(_scanSide, _scanSideRed, solid.Side, C - shape.Side.Cols * cell * s / 2, SidePivotY - shape.Side.Rows * cell * s / 2, cell * s);
+            return;
+        }
         // Rear: bottom 21 units above the dial centre, centreline on the dial centre.
         Place(_scanRear, _scanRearRed, shape.Rear, s, C - shape.Rear.CentreCol * cell * s, C - 21 - shape.Rear.Rows * cell * s);
         // Side: centred on its pivot.
         Place(_scanSide, _scanSideRed, shape.Side, s, C - shape.Side.Cols * cell * s / 2, SidePivotY - shape.Side.Rows * cell * s / 2);
+    }
+
+    /// <summary>The solid picture as drawn, and a red version of it for a crash.</summary>
+    private static void PlaceSolid(Image normal, Image red, SolidView v, double left, double top, double cellUnits)
+    {
+        var tinted = new byte[v.Rgba.Length];
+        for (int i = 0; i < tinted.Length; i += 4)
+        {
+            double light = Math.Min((0.3 * v.Rgba[i] + 0.59 * v.Rgba[i + 1] + 0.11 * v.Rgba[i + 2]) / 255 * 1.6, v.Rgba[i + 3] / 255.0);
+            tinted[i] = (byte)(255 * light); tinted[i + 1] = (byte)(80 * light); tinted[i + 2] = (byte)(70 * light); tinted[i + 3] = v.Rgba[i + 3];
+        }
+        foreach (var (img, bytes) in new[] { (normal, v.Rgba), (red, tinted) })
+        {
+            img.Source = Bitmap(bytes, v.W, v.H);
+            img.Width = v.W / PxPerUnit;
+            img.Height = v.H / PxPerUnit;
+            Canvas.SetLeft(img, left + v.Left * cellUnits);
+            Canvas.SetTop(img, top + v.Top * cellUnits);
+        }
     }
 
     private static void Place(Image white, Image red, ScanView v, double s, double left, double top)
@@ -328,6 +352,11 @@ internal sealed class RollDial
                 bytes[i + 2] = (byte)Math.Min(255, (rgba[i + 2] * a / 255) + Ink.B * rim / 255);
                 bytes[i + 3] = (byte)ra;
             }
+        return Bitmap(bytes, w, h);
+    }
+
+    private static WriteableBitmap Bitmap(byte[] bytes, int w, int h)
+    {
         var bmp = new WriteableBitmap(new PixelSize(w, h), new Vector(96, 96), PixelFormats.Rgba8888, AlphaFormat.Premul);
         using (ILockedFramebuffer fb = bmp.Lock())
             Marshal.Copy(bytes, 0, fb.Address, bytes.Length);   // tightly packed (the reported stride is wrong)

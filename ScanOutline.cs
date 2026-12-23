@@ -13,7 +13,8 @@ internal sealed record ScanView(int Cols, int Rows, char[] Cells, double CentreC
 }
 
 /// <summary>The scanned outline of one vehicle (published by the scanner, read by the dial).</summary>
-internal sealed record ScanShape(string Vehicle, ScanView Rear, ScanView Side, long Id, ScanFrame? Frame = null);
+internal sealed record ScanShape(string Vehicle, ScanView Rear, ScanView Side, long Id, ScanFrame? Frame = null,
+    Game.SolidPicture? Solid = null);
 
 /// <summary>The scan's vehicle frame in GRID-LOCAL space (origin, left / up / forward axes). A point at (left l, up u, forward f):
 /// rear column = CentreCol - l / Cell, side column = CentreCol + f / Cell, row = ZeroRow - u / Cell.</summary>
@@ -30,6 +31,11 @@ internal sealed record ScanFrame(Keen.VRage.Library.Mathematics.Vector3 OriginL,
 internal static class ScanOutline
 {
     public const float Cell = 0.1f;
+    public const double PxPerUnit = 2;   // bitmap pixels per dial unit (the dial is scaled by a Viewbox)
+
+    /// <summary>Dial units per metre: how large this vehicle is drawn on the gauge.</summary>
+    public static double UnitsPerMetre(ScanShape s) => Math.Min(84 / (s.Side.Cols * (double)Cell),
+        Math.Min(64 / (s.Rear.Cols * (double)Cell), 50 / (Math.Max(s.Rear.Rows, s.Side.Rows) * (double)Cell)));
 
     /// <summary>Trim empty rows/columns; centreCol is the centreline column before trimming.</summary>
     public static ScanView Trim(char[,] g, double centreCol, double zeroRow = double.NaN)

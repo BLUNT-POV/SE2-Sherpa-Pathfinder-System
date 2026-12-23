@@ -76,7 +76,7 @@ To keep a vehicle stock turn off Sherpa [Num7]
 
 ![The Gauge: level on the left, CRASH DETECTED on the right after rolling 150 degrees to the left](docs/gauge.png)
 
-**The icon**: a rear view on the roll arc and a side view on the pitch arc, tall or low, picked from the scanned shape. Rebuild the vehicle and it rescans by itself once the build holds still for 2 seconds; a power off and on (Y) rescans too. The icon never changes while driving.
+**The picture**: your own vehicle from behind on the roll arc and from the right on the pitch arc, drawn from its real block shapes in their paint. It appears a moment after the scan; until then, or if the blocks can't be read, a plain outline shows. Turrets show their real base (in its paint) and gun (unpainted, as in the game), level and facing the way they were placed; the gun does not follow your aim. Rebuild the vehicle and it rescans by itself once the build holds still for 2 seconds; a power off and on (Y) or Sherpa off and on (Num7) rescans too. A new paint job shows after a rescan. The picture never changes while driving.
 
 **Anti-roll**: gauged in the Inclinometer [Num/], based on the centre of gravity of the current vehicle. Suspension is not modified.
 
@@ -243,6 +243,8 @@ dialogs such as Exit To Windows, loading / unloading screens, and the game's hid
 
 Uses [Harmony](https://github.com/pardeike/Harmony) (`0Harmony.dll`), MIT licence - see
 `0Harmony-LICENSE.txt`.
+
+The code that reads block shapes for the Gauge is based on MIT licensed code - see `BlockShapes-LICENSE.txt`.
 
 ## Build from source
 

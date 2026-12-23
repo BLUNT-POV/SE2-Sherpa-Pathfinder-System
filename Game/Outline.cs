@@ -33,13 +33,50 @@ internal static partial class WheelControl
     private const double ScanBudgetMs = 3.0;
     private const int ScanMaxCols = 400, ScanMaxRows = 200;
 
-    private static readonly HashSet<string> _outlined = new();
+    private static readonly HashSet<CubeGridComponent> _outlined = new();
     private static readonly List<ScanJob> _scans = new();
-    private static readonly Dictionary<string, bool> _scanPowered = new();
+    private static readonly Dictionary<CubeGridComponent, bool> _scanPowered = new();
     private static long _scanIds;
 
-    /// <summary>Finished outlines by vehicle name (engine thread writes, UI thread reads; records are immutable).</summary>
-    internal static readonly ConcurrentDictionary<string, ScanShape> ScanShapes = new();
+    private static volatile bool _rescanSeated;
+
+    /// <summary>Finished outlines by the exact server grid, not its name: same-named vehicles swapped pictures (user
+    /// 2026-12-23). Engine thread writes, UI thread reads; records are immutable.</summary>
+    internal static readonly ConcurrentDictionary<CubeGridComponent, ScanShape> ScanShapes = new();
+
+    /// <summary>The outline of the vehicle you sit in; null until its grid is locked and scanned.</summary>
+    internal static ScanShape? SeatedScan()
+    {
+        SeatPose? pose = _seatPose;
+        CubeGridComponent? grid = _lockedGrid;
+        if (pose == null)
+            return null;
+        if (grid != null && ReferenceEquals(_lockedFor, pose))
+            return ScanShapes.TryGetValue(grid, out ScanShape? shape) ? shape : null;
+        // Not locked (yet): only a name that is unique among the scanned vehicles is safe.
+        string? name = _seatedVehicle?.Name;
+        ScanShape? only = null;
+        foreach (ScanShape s in ScanShapes.Values)
+            if (s.Vehicle == name)
+            {
+                if (only != null)
+                    return null;
+                only = s;
+            }
+        return only;
+    }
+
+    /// <summary>Forgets vehicles that are gone.</summary>
+    private static void PruneScans()
+    {
+        foreach (CubeGridComponent g in ScanShapes.Keys)
+            if (!Alive(g.Data)) ScanShapes.TryRemove(g, out _);
+        foreach (CubeGridComponent g in _shapes.Keys)
+            if (!Alive(g.Data)) _shapes.TryRemove(g, out _);
+        _outlined.RemoveWhere(g => !Alive(g.Data));
+        foreach (CubeGridComponent g in _scanPowered.Keys.Where(g => !Alive(g.Data)).ToList()) _scanPowered.Remove(g);
+        foreach (CubeGridComponent g in _blockCounts.Keys.Where(g => !Alive(g.Data)).ToList()) _blockCounts.Remove(g);
+    }
 
     private sealed class ScanJob
     {
@@ -47,6 +84,7 @@ internal static partial class WheelControl
         public required CubeGridComponent Grid;
         public required HashSet<Entity> Ship;
         public HashSet<Entity> Tires = new();
+        public List<PictureItem> Items = new();
         // Vehicle frame stored in GRID-LOCAL space, so driving during the scan doesn't smear it.
         public Vector3 OriginL, LeftL, UpL, FwdL;
         public float LMin, LMax, UMin, UMax, FMin, FMax;
@@ -121,7 +159,10 @@ internal static partial class WheelControl
             }, includeSubgrids: true);
         }
         catch (Exception ex) { Log.Write($"Scan '{name}': wheel walk failed ({ex.GetType().Name}), registered wheels only."); }
-        _scans.RemoveAll(j => j.Name == name);
+        try { job.Items = CollectBlocks(grid, job.Tires, origin, up, forward, left); }
+        catch (Exception ex) { job.Items.Clear(); Log.Write($"Picture '{name}': blocks not readable ({ex.GetType().Name}: {ex.Message}), the outline stays."); }
+        PruneScans();
+        _scans.RemoveAll(j => ReferenceEquals(j.Grid, grid));
         _scans.Add(job);
         Log.Write($"Scan '{name}' started: rear {job.Cols[0]} x {rows}, side {job.Cols[1]} x {rows} rays at {ScanRes} m.");
     }
@@ -269,8 +310,9 @@ internal static partial class WheelControl
             }
             var shape = new ScanShape(job.Name, View(0), View(1), Interlocked.Increment(ref _scanIds),
                 new ScanFrame(job.OriginL, job.LeftL, job.UpL, job.FwdL));
-            ScanShapes[job.Name] = shape;
+            ScanShapes[job.Grid] = shape;
             Log.Write($"Scan '{job.Name}' outline ready: rear {shape.Rear.Cols} x {shape.Rear.Rows}, side {shape.Side.Cols} x {shape.Side.Rows} cells.");
+            DrawSolid(job.Grid, shape, job.Items);
         }
         catch (Exception ex)
         {

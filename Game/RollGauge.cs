@@ -370,6 +370,7 @@ internal static partial class WheelControl
         else if (sh && !_sherpaWasDown && _seatedVehicle != null)
         {
             SherpaOff = !SherpaOff;
+            _rescanSeated = !SherpaOff;   // back on = new picture (a repaint alone starts no scan)
             foreach (var vh in _vehicles.Values)
                 vh.Loaded = false;   // re-read now
             // 12-14: the screen's copy was re-read above BEFORE the switch, so it kept "modes off" (no Num5 Steering
