@@ -251,7 +251,7 @@ internal static partial class WheelControl
         int hazardsAt = c.Children.Count;   // drawn last (they get the budget left over), but under the route
 
         // 2. Long route ahead (thin orange), from the point nearest the vehicle on.
-        PathTarget? target = _target;
+        PathTarget? target = _routeHidden ? null : _target;
         if (target != null && _farRoute is { } fr && ReferenceEquals(fr.Target, target) && fr.Points.Length > 1)
         {
             NearestPoint(fr.Points, pose.Ground, out int near);
@@ -259,7 +259,7 @@ internal static partial class WheelControl
         }
 
         // 3. Near route: green = easy, orange = harder (same as the 3D line), from the vehicle on.
-        if (_route is { } route && route.Points.Length > 1 && Environment.TickCount64 - route.AtMs < 2000)
+        if (!_routeHidden && _route is { } route && route.Points.Length > 1 && Environment.TickCount64 - route.AtMs < 2000)
         {
             NearestPoint(route.Points, pose.Ground, out int near);
             int nearShare = 800;
@@ -279,7 +279,7 @@ internal static partial class WheelControl
         }
 
         // 4. Later GPS stops (small cyan), next destination (cyan).
-        foreach (PathTarget stop in _nextStops)
+        foreach (PathTarget stop in _routeHidden ? Array.Empty<PathTarget>() : _nextStops)
             Dot(stop.Position, 4, _mapCyan!);
         if (target != null)
             Dot(target.Position, 6, _mapCyan!);

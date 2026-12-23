@@ -45,6 +45,7 @@ internal static partial class WheelControl
         _farRoute = null;
         _farFailedMs = 0;
         ResetJourneyPhase();
+        _routeHidden = false;   // a route just asked for is shown
         _target = target;
         Log.Write($"Pathfinder: destination '{target.Name}' ({dist}) at {target.Position}.");
         Toast($"Route Set   {target.Name}", 3);
@@ -89,6 +90,7 @@ internal static partial class WheelControl
         all.Insert(bestGap - 1, stop);
         string where = bestGap == seq.Count ? $"after {all[^2].Name}" : $"on the way, before {all[bestGap].Name}";
         ApplyRouteList(all);
+        _routeHidden = false;   // a stop just asked for is shown
         Log.Write($"Pathfinder: stop '{stop.Name}' added ({where}, +{bestCost / 1000:F2} km); {all.Count} stops: {string.Join(" > ", all.Select(s => s.Name))}.");
         Toast($"Stop Added: {stop.Name} ({where})", 4);
     }
@@ -192,11 +194,11 @@ internal static partial class WheelControl
     {
         // Pathfinder OFF: the route keys do nothing (12-12 log: a Num0 press held while OFF skipped a stop on Pathfinder ON).
         bool c = dm.Keyboard?.GetDigitalState(ContinueKey) ?? false;
-        if (c && !_contWasDown && _pathOn && _seatedVehicle != null && _target != null)
+        if (c && !_contWasDown && _pathOn && !_routeHidden && _seatedVehicle != null && _target != null)
             _continuePressed = true;
         _contWasDown = c;
         bool s = dm.Keyboard?.GetDigitalState(SkipKey) ?? false;
-        if (s && !_skipWasDown && _pathOn && _seatedVehicle != null && _target != null)
+        if (s && !_skipWasDown && _pathOn && !_routeHidden && _seatedVehicle != null && _target != null)
             _skipPressed = true;
         _skipWasDown = s;
     }
@@ -372,5 +374,6 @@ internal static partial class WheelControl
         ResetJourneyPhase();
         _nextStops = Array.Empty<PathTarget>();
         _routeFrom = null;
+        _routeHidden = false;   // every world load starts with the route shown
     }
 }

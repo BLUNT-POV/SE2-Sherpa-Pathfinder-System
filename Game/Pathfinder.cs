@@ -44,6 +44,10 @@ internal static partial class WheelControl
     private static readonly DigitalInput PostsKey = PluginKeys.Get("guardPosts", "Keyboard::NumpadMultiply");
     private static bool _postsWasDown;
     private static volatile bool _pathOn = true;
+    // Show Route (user 2026-12-23): Off = no line, pole or route messages; destination and stops are kept, hazards go on as without a route.
+    private static volatile bool _routeHidden;
+    private static readonly DigitalInput ShowRouteKey = PluginKeys.Get("showRoute", "Keyboard::NumpadDecimal");
+    private static bool _showRouteWasDown;
     private static bool _pathWasDown;
     private static volatile PathRoute? _route;
 
@@ -152,7 +156,9 @@ internal static partial class WheelControl
             RouteKeeping(v.Name, ground, now);   // GPS stops + saved route (GpsStops.cs): may resume a saved route
             PathTarget? target = _target;
             Vector3D[]? farPts = null;
-            if (_waitingAt is { } waitStop)
+            if (_routeHidden)
+                target = null;   // the journey rests: hazard survey only
+            else if (_waitingAt is { } waitStop)
             {   // middle stop reached: the journey waits (banner + continue key); only the hazard survey runs meanwhile
                 WaitStep(waitStop, skyUp, now);
                 target = null;
@@ -816,7 +822,7 @@ internal static partial class WheelControl
             Interlocked.Exchange(ref _noWaySeenMs, now);
             _noWayFor = job.Vehicle;
         }
-        if (_noWayRuns == 2 && now - _aheadWarnMs > 15000)
+        if (_noWayRuns == 2 && !_routeHidden && now - _aheadWarnMs > 15000)
         {
             _aheadWarnMs = now;
             Log.Write("Pathfinder: AHEAD: no drivable way (near survey).");
@@ -911,7 +917,7 @@ internal static partial class WheelControl
         }
         // The long route beyond the near line (thin yellow = height-map plan, not yet surveyed) and a beacon
         // at the destination.
-        if (_target is { } target && _farRoute is { } fr && ReferenceEquals(fr.Target, target) && fr.Points.Length > 1)
+        if (!_routeHidden && _target is { } target && _farRoute is { } fr && ReferenceEquals(fr.Target, target) && fr.Points.Length > 1)
         {
             int startAt = 0;
             if (route.Points.Length > 0)
@@ -965,6 +971,21 @@ internal static partial class WheelControl
         ui.DrawLine(At(0f, 0f), HazardGlow, At(0f, 10f), HazardGlow, 18f, UI3DSessionComponent.DepthBehavior.Both);
         ui.DrawLine(At(0f, 0f), HazardRed, At(0f, 10f), HazardRed, 6f, UI3DSessionComponent.DepthBehavior.Both);
     }
+    /// <summary>Show Route switched: drop the line and any plan under way; shown again, it is planned from where the vehicle is.</summary>
+    private static void RestartRoute()
+    {
+        Interlocked.Increment(ref _pathGen);   // a survey under way is thrown away
+        _pathJob = null;
+        _route = null;
+        _farJob = null;
+        _farRoute = null;
+        _farFailedMs = 0;
+        _farReplanReason = null;
+        _zoneTarget = null;
+        _noSafeFor = null;
+        _continuePressed = _skipPressed = false;
+    }
+
     /// <summary>Called from the input handler every frame.</summary>
     private static void PathKeyCheck(InputDeviceManager dm)
     {
@@ -1004,5 +1025,14 @@ internal static partial class WheelControl
             Toast(WheelRules.Settings.GuardPosts ? "White Posts On" : "White Posts Off");
         }
         _postsWasDown = posts;
+        bool show = dm.Keyboard?.GetDigitalState(ShowRouteKey) ?? false;
+        if (show && !_showRouteWasDown && _pathOn && _seatedVehicle is { SetUp: true })
+        {
+            _routeHidden = !_routeHidden;
+            RestartRoute();
+            Log.Write($"Show Route {(_routeHidden ? "off" : "on")}.");
+            Toast(_routeHidden ? "Show Route Off" : "Show Route On");
+        }
+        _showRouteWasDown = show;
     }
 }

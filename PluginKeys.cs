@@ -51,7 +51,7 @@ internal static class PluginKeys
         int sep = name.IndexOf("::", StringComparison.Ordinal);
         string key = sep < 0 ? name : name[(sep + 2)..];
         if (key.StartsWith("Numpad", StringComparison.Ordinal))
-            key = "Num" + key[6..] switch { "Add" => "+", "Subtract" => "-", "Multiply" => "*", "Divide" => "/", var k => k };   // user 2026-12-12: "Num7", not "Numpad7"; 12-14: "Num+", not "NumAdd"
+            key = "Num" + key[6..] switch { "Add" => "+", "Subtract" => "-", "Multiply" => "*", "Divide" => "/", "Decimal" => ".", var k => k };   // user 2026-12-12: "Num7", not "Numpad7"; 12-14: "Num+", not "NumAdd"
         return name.StartsWith("Mouse::", StringComparison.Ordinal) ? $"{key} mouse" : key;
     }
 

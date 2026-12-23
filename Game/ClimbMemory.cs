@@ -91,7 +91,7 @@ internal static partial class WheelControl
                 _climbStallSinceMs = 0;
                 Log.Write($"Pathfinder: '{vehicle}' stalled climbing {pitch:F0} deg - climb limit now {learned:F0} deg.");
                 // With a destination the long route is planned again with the new limit (it led up here).
-                if (_target != null)
+                if (_target != null && !_routeHidden)
                     _farReplanReason = $"Recalculating...  Too Steep, Max Climb {learned:F0}°";
                 else
                     Toast($"Pathfinder   Too Steep - Max Climb Now {learned:F0}°", 3);

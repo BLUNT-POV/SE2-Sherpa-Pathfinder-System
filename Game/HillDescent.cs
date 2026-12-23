@@ -149,11 +149,11 @@ internal static partial class WheelControl
         if (text == null && _seatedVehicle is { } rv && _rollCap.TryGetValue(rv.Name, out float rcap))
             text = $"Rolling Brake   {rcap * 3.6f:F0} km/h";
         // Same line for a destination without a safe route (user 12-17). A brake line shows over it while it is active.
-        if (text == null && _pathOn && _seatedVehicle != null && !_screenOpen && _noSafeFor is { } noSafe && _target?.Name == noSafe
+        if (text == null && _pathOn && !_routeHidden && _seatedVehicle != null && !_screenOpen && _noSafeFor is { } noSafe && _target?.Name == noSafe
             && Environment.TickCount64 >= Interlocked.Read(ref _noSafeFromMs))
             text = "No Safe Route - Use Caution";
         // No way ahead on the scanned ground: same line. Gone with the first way found, or 10 s after the last scan.
-        if (text == null && _pathOn && !_screenOpen && _seatedVehicle is { } nv && _noWayFor == nv.Name
+        if (text == null && _pathOn && !_routeHidden && !_screenOpen && _seatedVehicle is { } nv && _noWayFor == nv.Name
             && Environment.TickCount64 - Interlocked.Read(ref _noWaySeenMs) < 10000)
             text = "No Safe Route - Use Caution";
         if (text == _hdBannerText)

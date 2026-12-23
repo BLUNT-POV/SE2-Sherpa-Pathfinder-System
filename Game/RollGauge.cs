@@ -81,8 +81,8 @@ internal static partial class WheelControl
     {
         if (_keyList == null)
             return;
-        // Grouped like the numpad ROWS (user 2026-12-07: "rows is quite logical"), top to bottom:
-        // 7-8-9 DISPLAY, 4-5-6 DRIVING (4 = ride, planned), 1-2-3 PATHFINDER. Key = null marks a heading.
+        // Grouped by what the rows do (user 2026-12-21, replaces the numpad-row order of 12-07): Systems, Display,
+        // Driving, Route. Key = null marks a heading.
         // Sherpa and Pathfinder are two independent systems (user 2026-12-12): both states on top, then only the
         // keys of the system(s) that are ON.
         var rows = new List<(string? Key, string What)>();
@@ -90,6 +90,8 @@ internal static partial class WheelControl
         // Unpowered (any vehicle, user 2026-12-12): only the two state rows, both OFF - nothing works without power.
         // Power back on shows the vehicle as it was left. A new vehicle reads OFF until Numpad7 sets it up.
         bool unpowered = _tagWasOn == false;
+        if (!unpowered)
+            rows.Add((null, "Systems"));
         rows.Add((PluginKeys.Label("sherpaToggle", "Keyboard::Numpad7"),
             unpowered ? "Sherpa: Off (No Power)"
             : !v.SetUp ? "Sherpa: Off - Press to Set Up" : sherpa ? "Sherpa: On" : "Sherpa: Off"));
@@ -99,13 +101,15 @@ internal static partial class WheelControl
             goto Show;
         rows.Add((null, "Display"));
         rows.Add((PluginKeys.Label("rollGauge", "Keyboard::Numpad8"), "Key Panel: Hide"));
-        rows.Add((PluginKeys.Label("physicsOverlay", "Keyboard::Numpad6"), OverlayOn ? "Physics Overlay: On" : "Physics Overlay: Off"));   // any vehicle (user 2026-12-21)
         if (sherpa)
             rows.Add((PluginKeys.Label("dial", "Keyboard::NumpadDivide"), _dialOn ? "Gauge: On" : "Gauge: Off"));
         if (sherpa)
-        {
             rows.Add((PluginKeys.Label("infoPanel", "Keyboard::Numpad9"), _chartOn ? "Specs & Metrics: On" : "Specs & Metrics: Off"));
-            rows.Add((null, "Sherpa"));
+        rows.Add((PluginKeys.Label("physicsOverlay", "Keyboard::Numpad6"), OverlayOn ? "Physics Overlay: On" : "Physics Overlay: Off"));   // any vehicle (user 2026-12-21)
+        if (sherpa)
+        {
+            if (v.ModesOn || WheelRules.Settings.SpaceBrake)
+                rows.Add((null, "Driving"));
             if (v.ModesOn)
                 rows.Add((PluginKeys.Label("cycleSteering", "Keyboard::Numpad5"), $"Steering: {ModeOf(v)}"));
             if (WheelRules.Settings.SpaceBrake)
@@ -118,9 +122,13 @@ internal static partial class WheelControl
         }
         if (_pathOn)
         {
-            rows.Add((null, "Pathfinder"));
-            rows.Add((PluginKeys.Label("routeContinue", "Keyboard::Numpad2"), "Continue to Next Stop"));
-            rows.Add((PluginKeys.Label("routeSkip", "Keyboard::Numpad0"), "Skip Stop / Cancel Leaving"));
+            rows.Add((null, "Route"));
+            rows.Add((PluginKeys.Label("showRoute", "Keyboard::NumpadDecimal"), _routeHidden ? "Show Route: Off" : "Show Route: On"));
+            if (!_routeHidden)
+            {   // these keys do nothing while the route is off
+                rows.Add((PluginKeys.Label("routeContinue", "Keyboard::Numpad2"), "Continue to Next Stop"));
+                rows.Add((PluginKeys.Label("routeSkip", "Keyboard::Numpad0"), "Skip Stop / Cancel Leaving"));
+            }
             rows.Add((PluginKeys.Label("pathHelp", "Keyboard::Numpad3"), _helpOn ? "Route Info: On" : "Route Info: Off"));
             rows.Add((PluginKeys.Label("miniMap", "Keyboard::Numpad4"), _mapOn ? "Minimap: On" : "Minimap: Off"));
             rows.Add((PluginKeys.Label("guardPosts", "Keyboard::NumpadMultiply"), WheelRules.Settings.GuardPosts ? "White Posts: On" : "White Posts: Off"));
@@ -168,17 +176,20 @@ internal static partial class WheelControl
         }
     }
 
-    /// <summary>One key-cap row: the key in a rounded box, then what it does (Key Panel and the OFF lines).</summary>
+    /// <summary>One key-cap row: what it does, then the key in a rounded box at the right edge, so the keys of all rows
+    /// line up in one column (user 2026-12-21; Key Panel and the OFF lines).</summary>
     private static Control KeyRow(string key, string what)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
-        row.Children.Add(new Border
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+        var cap = new Border
         {
             Child = new TextBlock { Text = key, Foreground = _keyText, FontSize = 10, FontWeight = FontWeight.Bold },
             BorderBrush = _keyDim, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(3),
-            Padding = new Thickness(4, 0), MinWidth = 22,
-        });
+            Padding = new Thickness(4, 0), MinWidth = 22, Margin = new Thickness(14, 0, 0, 0),
+        };
+        Grid.SetColumn(cap, 1);
         row.Children.Add(new TextBlock { Text = what, Foreground = _keyText, FontSize = 10, VerticalAlignment = VerticalAlignment.Center });
+        row.Children.Add(cap);
         return row;
     }
 
@@ -656,8 +667,8 @@ internal static partial class WheelControl
                 return;
             }
             ShowOffLine(false, keysHint: !_gaugeOn);
-            // The Gauge has its own key (user 2026-12-17). A vehicle never set up shows it only with the Key Panel open.
-            bool dial = _dialOn && !sherpaOff && (seated.SetUp || _gaugeOn);
+            // The Gauge has its own key (user 2026-12-17). Only on a vehicle that is set up (user 2026-12-23: Num8 brought it back after a reset to stock).
+            bool dial = _dialOn && !sherpaOff && seated.SetUp;
             SetPanelsVisible(dial, false, _helpOn);
             if (_keysPanel != null)
                 _keysPanel.IsVisible = _gaugeOn;

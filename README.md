@@ -36,19 +36,33 @@ In game: load a world, sit in a wheeled vehicle's seat and press [Num7] to set i
 
 ### SPS Keys
 
+The same groups as on the Key Panel, where each key stands at the right end of its row:
+
+**Systems**
+
 - [Num7] - Sherpa On / Off; in a new vehicle it sets the vehicle up
-- [Num5] - next steering mode of the vehicle you are driving (Sherpa On)
+- [Num1] - Pathfinder on / off
+
+**Display**
+
 - [Num8] - Key Panel show / hide
 - [Num/] - Gauge (Inclinometer) show / hide
 - [Num9] - Specs & Metrics panel (see below)
 - [Num6] - Physics Overlay on / off: centre of mass, seated and on foot (see below)
-- [Num1] - Pathfinder on / off
+
+**Driving**
+
+- [Num5] - next steering mode of the vehicle you are driving (Sherpa On)
+- [Space] - brake (see below)
+
+**Route**
+
+- [Num.] - Show Route on / off: Off hides the route and its messages and keeps your destination and stops; hazard warnings stay on. On plans it again from where you are
 - [Num2] - continue to the next stop
 - [Num0] - skip stop / cancel leaving
 - [Num3] - show/hide the route info card
 - [Num4] - minimap on / off; [Num+] / [Num-] zoom (250 m, 500 m, 1 km, 2 km)
 - [Num*] - Pathfinder's white posts on / off (remembered for the next start)
-- [Space] - brake (see below)
 
 ![The Key Panel with Sherpa and Pathfinder On](docs/key-panel.png)
 
@@ -81,7 +95,7 @@ To keep a vehicle stock turn off Sherpa [Num7]
 **Anti-roll**: gauged in the Inclinometer [Num/], based on the centre of gravity of the current vehicle. Suspension is not modified.
 
 **Braking** (Sherpa On [Num7]):
-- **Soft Brake**: hold [Space] for a smooth, gentle stop. The brake builds up gradually, is shared by the load on each wheel, and eases off if the nose dives.
+- **Soft Brake**: hold [Space] to slow down smoothly. On flat ground the brake builds up while you are above about 43 km/h (14 km/h in reverse); below that it is only a light drag, so slowing further takes longer. For a quick stop use [S]. It is shared by the load on each wheel and eases off if the nose dives. On flat ground nothing shows on screen.
 - **Hill Descent**: hold [Space] going downhill. It holds a speed cap that drops the steeper the slope gets, drops further while you steer or when the vehicle is near its tipping limit, and is lowest rolling backwards. The cap shows on screen ("Hill Descent" with km/h).
 - **Rolling Brake** (Skid): let go of the throttle and Skid Steer slows itself. Downhill it holds a speed cap, so it replaces Hill Descent. In Skid, [Space] does not brake.
 - **Hard Turn** (Skid): at speed, hold steering for half a second and Skid Steer first slows to a speed it can turn at, then carves ("Hard Turn - Slowing"). Downhill turns that are faster than the hill descent speed brake first too.
