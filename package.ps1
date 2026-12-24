@@ -1,5 +1,5 @@
 ﻿# Builds Release and zips a package a player can run without building anything:
-#   SE2Drivetrain.dll, 0Harmony.dll, launch.cmd (double-click), launch.ps1, find-game.ps1, README.md, 0Harmony-LICENSE.txt,
+#   SE2Drivetrain.dll, 0Harmony.dll, launch.cmd (double-click), launch.ps1, find-game.ps1, README.md, docs, LICENSE.txt, 0Harmony-LICENSE.txt, BlockShapes-LICENSE.txt, SE2Core-LICENSE.txt,
 #   built-for.txt (the game build it was compiled against - the launcher won't pick an older one)
 # Output: dist\SE2Drivetrain_v<version>.zip
 param([string]$Version = "0.1.0")
@@ -23,6 +23,10 @@ Copy-Item (Join-Path $repo "tools\find-game.ps1") $stage
 Copy-Item (Join-Path $repo "README.md") $stage
 # The README legend's pictures.
 Copy-Item (Join-Path $repo "docs") $stage -Recurse
+# Sherpa's own licence (MIT).
+Copy-Item (Join-Path $repo "LICENSE") (Join-Path $stage "LICENSE.txt")
+# SE2Core comes from Keen's prototype-engineers skill, also MIT.
+Copy-Item (Join-Path $repo "SE2Core\LICENSE.txt") (Join-Path $stage "SE2Core-LICENSE.txt")
 # Harmony is MIT: its licence text must travel with 0Harmony.dll.
 $harmonyLicense = Join-Path $repo "tools\0Harmony-LICENSE.txt"
 if (-not (Test-Path $harmonyLicense)) { throw "tools\0Harmony-LICENSE.txt is missing; it must ship with 0Harmony.dll. Copy it from the skill's templates folder." }

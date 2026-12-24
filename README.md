@@ -18,17 +18,17 @@ save you care about first.
 
 ## Try it
 
-Unzip into `C:\Games\SPS`, or into your existing plugins folder if you already have one. Then run it one of two ways:
+Download the zip from the [Releases page](https://github.com/BLUNT-POV/SE2-Sherpa-Pathfinder-System/releases). Unzip it into `C:\Games\SPS`, or into your existing plugins folder if you already have one. Then run it one of two ways:
 
 - **Option 1: double-click `launch.cmd`** in that folder. It finds Space Engineers 2 through Steam and
-  starts it with the plugin. If it can't find Steam, run `.\find-game.ps1 -SteamDir "<folder containing steam.exe>"`
-  once in PowerShell.
+  starts it with the plugin. If it can't find Steam, open PowerShell in that folder and run this once:
+  `powershell -ExecutionPolicy Bypass -File .\find-game.ps1 -SteamDir "<folder containing steam.exe>"`
 - **Option 2: start from Steam.** Right-click Space Engineers 2 in your Steam Library > Properties >
   Launch Options, and add `-plugins:"C:\Games\SPS\SE2Drivetrain.dll"` (if you used your own plugins folder, put its path there instead).
 
 **Using GPS HUD Control and Sherpa together from Steam?** Put both in one `-plugins:` entry with a `;` between them.
 With two separate entries, only the first plugin starts.
-`-plugins:"C:\Games\GPSControl\SE2GPSControl.dll;C:\Games\SPS\SE2Drivetrain.dll"`
+`-plugins:"C:\Games\SE2GPSControl\SE2GPSControl.dll;C:\Games\SPS\SE2Drivetrain.dll"`
 
 In game: load a world, sit in a wheeled vehicle's seat and press [Num7] to set it up (see SPS Keys below), then drive it.
 
@@ -253,6 +253,10 @@ dialogs such as Exit To Windows, loading / unloading screens, and the game's hid
 - Plugin: `%APPDATA%\SpaceEngineers2\Drivetrain\`
 - Game: `%APPDATA%\SpaceEngineers2\Temp\Logs\` (search for "Plugin NOT loaded" if nothing happens)
 
+## License
+
+MIT, see `LICENSE` (`LICENSE.txt` in the zip): use, change and share it, and keep the copyright line and the licence text.
+
 ## Third-party
 
 Uses [Harmony](https://github.com/pardeike/Harmony) (`0Harmony.dll`), MIT licence - see
@@ -261,6 +265,9 @@ Uses [Harmony](https://github.com/pardeike/Harmony) (`0Harmony.dll`), MIT licenc
 Special thanks to SRSalisbury, whose [SE2ShipExport](https://github.com/srsalisbury/SE2ShipExport) made the vehicle picture on the Gauge
 possible. It came out so much better than before! The code that reads block shapes is based on it, MIT licence - see
 `BlockShapes-LICENSE.txt`.
+
+The code in `SE2Core` comes from Keen Software House's prototype-engineers skill, also MIT licence - see
+`SE2Core/LICENSE.txt` (`SE2Core-LICENSE.txt` in the zip).
 
 ## Build from source
 
