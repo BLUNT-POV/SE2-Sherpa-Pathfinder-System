@@ -88,7 +88,7 @@ To keep a vehicle stock turn off Sherpa [Num7]
 
 **The Gauge (Inclinometer)** ([Num/] show / hide): a roll and pitch dial at the bottom centre of the screen. Sherpa scans the vehicle and finds where its centre of mass really sits against its wheels, giving its own tipping limit to each side and nose up / down. A heavy side or a heavy rear shows as a lower limit that way. The dial's green / amber / red zones and its pointers use those limits. CAUTION (70 % of the limit), DANGER (90 %) or CRASH DETECTED appears above the dial only in trouble, with Roll and Pitch numbers below. It works parked.
 
-![The Gauge: level on the left, CRASH DETECTED on the right after rolling 150 degrees to the left](docs/gauge.png)
+![The Gauge with the Utility Rover: seen from behind on the roll arc, from the right on the pitch arc](docs/gauge.png)
 
 **The picture**: your own vehicle from behind on the roll arc and from the right on the pitch arc, drawn from its real block shapes in their paint. It appears a moment after the scan; until then, or if the blocks can't be read, a plain outline shows. Turrets show their real base (in its paint) and gun (unpainted, as in the game), level and facing the way they were placed; the gun does not follow your aim. Rebuild the vehicle and it rescans by itself once the build holds still for 2 seconds; a power off and on (Y) or Sherpa off and on (Num7) rescans too. A new paint job shows after a rescan. The picture never changes while driving.
 
