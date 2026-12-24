@@ -1,8 +1,8 @@
 # Sherpa/Pathfinder System [SPS]
 
-**[Watch Part 1: Sherpa on YouTube](https://youtu.be/EwJc2c9HLnk)**
+**[Watch Part 1: Sherpa on YouTube](https://youtu.be/lYVYcWB2TZk)**
 
-**[Watch Part 2: Pathfinder on YouTube](https://youtu.be/mapBfQoyAUA)**
+**[Watch Part 2: Pathfinder on YouTube](https://youtu.be/74A2l-i3rS0)**
 
 ## What it does
 
