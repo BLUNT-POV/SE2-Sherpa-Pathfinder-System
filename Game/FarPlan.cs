@@ -56,6 +56,7 @@ internal static partial class WheelControl
         public bool[]? BlockedArr;
         public long ToastMs;                     // last "Plotting route" refresh
         public bool Announce;                    // first plan after picking the GPS: shows "Plotting route" / "Route Ready"
+        public Vector3D Start;                   // where the vehicle was: after "no safe route" the next try is 100 m from here
     }
 
     private static FarJob? _farJob;
@@ -63,6 +64,53 @@ internal static partial class WheelControl
     private static float _calVoxel = 1f;
     private static volatile FarRoute? _farRoute;
     private static long _farFailedMs;
+
+    // User 2026-12-23: "a long detour to a bad outcome is not good" - a route is drawn only when it gets to the target. The old
+    // partial route ended at the reachable cell nearest the target: with a cliff in between, its edge.
+    private const float GetsThereM = 30f;        // = the Arrived distance
+    private const float StretchEndM = 1000f;     // targets past FarMaxM: the exact 8 km point may sit on a ridge; the next stretch is planned ~750 m before the end
+    private const double NoSafeRetryM = 100.0;
+    private sealed record NoSafeAt(PathTarget Target, string Vehicle, Vector3D At, Vector3D Centre);
+    private static volatile NoSafeAt? _noSafeAt;             // last plan that found no way; null = none
+    private static volatile PathTarget? _fineFailedFor;      // arrival zone: no way in the small fine area, use the long route
+
+    /// <summary>A new or changed journey, or the route switched on again: plan at once and say how it went.</summary>
+    private static void ForgetNoSafe() { _noSafeFor = null; _noSafeAt = null; _fineFailedFor = null; }
+
+    /// <summary>No way to the target: no line. Said once per target; tried again quietly as the vehicle moves.</summary>
+    private static void NoSafeRoute(FarJob job, long now, string how)
+    {
+        _farFailedMs = now;
+        FarRoute? old = _farRoute;
+        bool had = old != null && ReferenceEquals(old.Target, job.Target);
+        if (job.Fine && !ReferenceEquals(job.Target, _departTarget))
+        {   // the fine area is small: a long route that gets there stays; without one the long plan is tried next
+            _fineFailedFor = job.Target;
+            if (had && old is { Fine: false, ReachesTarget: true } && old.Vehicle == job.Vehicle && !job.Strayed)
+                return;
+            _farRoute = null;
+            _farFailedMs = 0;
+            Log.Write($"Pathfinder: no fine route to '{job.Target.Name}' ({how}) - trying the long plan.");
+            return;
+        }
+        _farRoute = null;
+        _route = null;
+        Log.Write($"Pathfinder: NO SAFE ROUTE to '{job.Target.Name}' ({how}), no line drawn. Limits climb {job.Lim.ClimbDeg:F0} / descend {job.Lim.DescendDeg:F0} / tilt {job.Lim.TiltDeg:F0} deg; next try after {NoSafeRetryM:F0} m.");
+        if (ReferenceEquals(job.Target, _departTarget))
+            return;   // leaving a stop: PathStep goes on to the long route
+        _fineFailedFor = null;
+        _noSafeAt = new NoSafeAt(job.Target, job.Vehicle, job.Start, job.Centre);
+        if (had || job.Announce || _noSafeFor != job.Target.Name)
+        {
+            Toast($"No Safe Route to {job.Target.Name}", 8);
+            Interlocked.Exchange(ref _noSafeFromMs, now + 8000);
+        }
+        _noSafeFor = job.Target.Name;
+    }
+
+    /// <summary>After "no safe route": wait until the vehicle has moved (or is another one).</summary>
+    private static bool MayPlan(string vehicle, PathTarget target, Vector3D ground)
+        => _noSafeAt is not { } ns || !ReferenceEquals(ns.Target, target) || ns.Vehicle != vehicle || (ns.At - ground).Length() >= NoSafeRetryM;
 
     /// <summary>World point of a far cell, on the flat plane (its direction from the centre is what counts).</summary>
     private static Vector3D FarFlat(FarJob j, int r, float c)
@@ -122,7 +170,7 @@ internal static partial class WheelControl
             Fwd = fwd, Up = skyUp, Right = Vector3.Cross(fwd, skyUp), Voxel = planet.VoxelSize,
             Rows = rows, Cols = cols, StartCol = half, StartRow = startRow, GoalCell = goalRow * cols + half,
             H = new float[rows * cols], ReachesTarget = reaches, Strayed = strayed,
-            StartedMs = now, Gen = Volatile.Read(ref _pathGen),
+            StartedMs = now, Start = ground, Gen = Volatile.Read(ref _pathGen),
         };
         // Calibration: height 0 of the map = vehicle's distance from the centre minus its map height.
         float h0 = PlanetHeight(job, ground);
@@ -213,7 +261,7 @@ internal static partial class WheelControl
                 List<int>? p = PathRules.PlanArea(heights, colsN, rowsN, startCell, goalCell, lim, blocked, out _, out bool reached, cellM, FarHardCost, trap);
                 // User 2026-12-17: no full way -> don't send the driver backwards for a dead end (36 of 92 plans did). The second
                 // search may not go back further than NoFullBackM; doubling back stays only when it leads all the way.
-                if (!reached && !job.Fine)
+                if (!reached && !job.Fine && !job.ReachesTarget)
                     p = PathRules.PlanArea(heights, colsN, rowsN, startCell, goalCell, lim, blocked, out _, out _, cellM, FarHardCost, trap,
                         Math.Max(0, job.StartRow - (int)(NoFullBackM / cellM)));
                 job.Reached = reached;
@@ -230,11 +278,24 @@ internal static partial class WheelControl
         List<int>? path = job.Planning.IsCompletedSuccessfully ? job.Planning.Result : null;
         if (path == null || path.Count < 2)
         {
-            _farFailedMs = now;
-            Log.Write($"Pathfinder: NO long route to '{job.Target.Name}' ({job.BusyMs:F0} ms).");
-            if (job.Announce)   // only replaces "Please Stand By"; the long route never shouts (user 2026-12-09, again 12-17)
-                Toast($"Route to {job.Target.Name}: Planning Again as You Drive", 3);
+            NoSafeRoute(job, now, "no way at all");
             return false;
+        }
+        bool getsThere = job.Reached;
+        if (!getsThere)
+        {
+            int ek = path[^1], cw = job.Cols;
+            float dr = job.GoalCell / cw - ek / cw, dc = job.GoalCell % cw - ek % cw, left = job.Cell * MathF.Sqrt(dr * dr + dc * dc);
+            float step = MathF.Abs(job.H[job.GoalCell] - job.H[ek]);
+            // Close enough counts (a marker on a building or a bump), but not across a cliff.
+            getsThere = job.ReachesTarget
+                ? left <= GetsThereM && step <= left * MathF.Tan(Math.Min(job.Lim.ClimbDeg, job.Lim.DescendDeg) * MathF.PI / 180f)
+                : left <= StretchEndM;
+            if (!getsThere)
+            {
+                NoSafeRoute(job, now, $"the nearest reachable spot is {left:F0} m short, {step:F0} m higher or lower");
+                return false;
+            }
         }
         // Smooth, then lift onto the surface.
         int cols = job.Cols;
@@ -261,7 +322,7 @@ internal static partial class WheelControl
             dir.Normalize();
             pts[i] = job.Centre + dir * (job.BaseR + h + 0.4);
         }
-        bool reaches = job.ReachesTarget && job.Reached;
+        bool reaches = job.ReachesTarget;   // a plan that does not get there never comes this far
         // User 2026-12-09: the long route is far beyond sight and only a height-map guess - it never declares a dead
         // end (two false NO WAY THROUGH on 12-09: the exact 8 km point of a first stretch sat on a steep ridge). A plan
         // that stops short is just a stretch: driven as far as it goes, re-planned as you get there and the ground is
@@ -285,11 +346,13 @@ internal static partial class WheelControl
         Log.Write($"Pathfinder: {(job.Fine ? "FINE" : "long")} route to '{job.Target.Name}' ready: {pts.Length} points, {lengthM / 1000:F2} km driven for {straightM / 1000f:F2} km straight, "
             + $"{backCells} cells behind the start, "
             + $"{(reaches ? "reaches it" : blockedEnd ? "stops short (stretch)" : "first stretch (re-planned as you go)")}, {job.BusyMs:F0} ms sampling.");
-        if (!blockedEnd)
-            _noSafeFor = null;   // a way was found: the dimmed line goes
+        bool wasNoSafe = _noSafeAt != null;
+        ForgetNoSafe();   // a way was found: the dimmed line goes
+        if (!job.Fine && ReferenceEquals(_zoneTarget, job.Target))
+            _fineFailedFor = job.Target;   // in the arrival zone on the long route: the fine one had no way
         if (job.Strayed && !job.Fine)
             Toast("Recalculating...  Off Route", 4);
-        else if (job.Announce)
+        else if (job.Announce || wasNoSafe)
             Toast($"Route Ready - {lengthM / 1000:F1} km{(capped ? " (First Stretch)" : "")}", 4);
         return false;
     }

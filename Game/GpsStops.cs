@@ -45,6 +45,7 @@ internal static partial class WheelControl
         _farRoute = null;
         _farFailedMs = 0;
         ResetJourneyPhase();
+        ForgetNoSafe();
         _routeHidden = false;   // a route just asked for is shown
         _target = target;
         Log.Write($"Pathfinder: destination '{target.Name}' ({dist}) at {target.Position}.");
@@ -374,6 +375,7 @@ internal static partial class WheelControl
         ResetJourneyPhase();
         _nextStops = Array.Empty<PathTarget>();
         _routeFrom = null;
+        ForgetNoSafe();
         _routeHidden = false;   // every world load starts with the route shown
     }
 }

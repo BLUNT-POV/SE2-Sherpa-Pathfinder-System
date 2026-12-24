@@ -146,8 +146,9 @@ from where you are. To steer the route yourself, add a GPS point as a stop along
      With a route already set you can choose Add as Stop or Go There Instead (up to 10 stops).
      Closing the map (Esc) with a question open cancels it; the route stays as it was.
    - "Route Ready" when the route is planned.
-   - If no way all the way to the destination is found, the line goes forward as far as it
-     can, and is planned again as you drive. It only doubles back when that leads all the way.
+   - If there is no safe way to the destination, no line is drawn and you see "No Safe Route to ...". Your destination and
+     stops are kept, the hazard warnings stay on, and Pathfinder tries again each time you have driven another 100 m.
+     The route may double back or go a long way round, but only when that gets you there.
 4. **Follow the line:**
    - Green = easy ground. Orange = harder (steeper or rougher, but your vehicle can do it).
    - Dashed pale blue further on = the long route, not yet scanned up close. Subject to change as necessary.
@@ -155,7 +156,7 @@ from where you are. To steer the route yourself, add a GPS point as a stop along
    The line stays put on the ground; it does not swing around when you steer.
 5. **If you leave the line** by more than 50 m, or a hazard blocks it, you see
    "Recalculating..." and a new line.
-   When it finds no safe way ahead, a dimmed "No Safe Route - Use Caution" stays on screen until it does.
+   While there is no safe way, a dimmed "No Safe Route - Use Caution" stays on screen until one is found.
    After 3 tries without getting closer it shows "No Safe Route" with the reason, then a dimmed "No Safe Route - Use Caution" stays on
    screen until a route is found. It is advice: you can still drive on.
 6. **Stops** (added with Add as Stop): at each stop "Arrived … Press [Num2] to continue" shows and
@@ -175,7 +176,6 @@ Currently, only your own GPS points can be picked (not mission or system markers
 | ![dashed pale blue line](docs/legend/route-far.svg) | **Dashed pale blue line** | The long route, not scanned up close yet, so it may change |
 | ![tall cyan pole](docs/legend/destination.svg) | **Tall cyan pole** | Your destination |
 | ![thin cyan pole](docs/legend/stop.svg) | **Thin cyan pole** | A later stop |
-| ![red pole](docs/legend/no-way.svg) | **Tall red pole** | No way through: the route ends here |
 | ![red line](docs/legend/hazard-edge.svg) | **Red line** | Danger: the edge of a hole, cliff, big drop or steep bank |
 | ![dark red net](docs/legend/hazard-net.svg) | **Faint red net** | The wall below that edge (at most 100 m down, fading out) |
 | ![white posts](docs/legend/guard-posts.svg) | **White posts** | Guard posts along the edge, so you see it sooner ([Num*] on / off) |
@@ -258,7 +258,9 @@ dialogs such as Exit To Windows, loading / unloading screens, and the game's hid
 Uses [Harmony](https://github.com/pardeike/Harmony) (`0Harmony.dll`), MIT licence - see
 `0Harmony-LICENSE.txt`.
 
-The code that reads block shapes for the Gauge is based on MIT licensed code - see `BlockShapes-LICENSE.txt`.
+Special thanks to SRSalisbury, whose [SE2ShipExport](https://github.com/srsalisbury/SE2ShipExport) made the vehicle picture on the Gauge
+possible. It came out so much better than before! The code that reads block shapes is based on it, MIT licence - see
+`BlockShapes-LICENSE.txt`.
 
 ## Build from source
 

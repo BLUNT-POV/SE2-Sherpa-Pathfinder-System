@@ -233,9 +233,9 @@ internal static partial class WheelControl
                 FarRoute? fr = _farRoute;
                 if (fr == null || fr.Vehicle != v.Name || !ReferenceEquals(fr.Target, target))
                 {
-                    if (now - _farFailedMs > 10000)
+                    if (now - _farFailedMs > 10000 && MayPlan(v.Name, target, ground))
                     {
-                        if (StartFarPlan(v.Name, target, ground, skyUp, false, now, announce: !zone, fine: zone))
+                        if (StartFarPlan(v.Name, target, ground, skyUp, false, now, announce: !zone && _noSafeFor != target.Name, fine: zone && !ReferenceEquals(_fineFailedFor, target)))
                             return;   // "Plotting Route to ..., Please Stand By" (FarPlan.cs)
                         _farFailedMs = now;   // no planet here (space, station): hazard survey only, retry in 10 s
                         FirstFire("path-noplanet", "Pathfinder: no planet for the long route here - hazards only.");
@@ -253,7 +253,7 @@ internal static partial class WheelControl
                 double fd = NearestPoint(fr.Points, ground, out int fi);
                 if (fd > PathLeaveM * PathLeaveM)
                 {
-                    StartFarPlan(v.Name, target, ground, skyUp, true, now, fine: zone);
+                    StartFarPlan(v.Name, target, ground, skyUp, true, now, fine: zone && !ReferenceEquals(_fineFailedFor, target));
                     return;
                 }
                 if (_farReplanReason is { } why)
@@ -906,6 +906,13 @@ internal static partial class WheelControl
         PathRoute? route = _route;
         bool routeLive = route != null && Environment.TickCount64 - route.AtMs <= 2000;
         DrawCircleMarkers(__instance);   // 200 m circle hazards, with or without a route
+        if (!_routeHidden && _farRoute == null && _noSafeAt is { } ns && ReferenceEquals(ns.Target, _target))
+        {   // no safe route: no line, but the destination still shows (user 2026-12-23)
+            Vector3D nUp = ns.Target.Position - ns.Centre;
+            nUp.Normalize();
+            __instance.DrawLine(ns.Target.Position, TargetGlow, ns.Target.Position + nUp * 60.0, TargetGlow, 20f, UI3DSessionComponent.DepthBehavior.Both);
+            __instance.DrawLine(ns.Target.Position, TargetCyan, ns.Target.Position + nUp * 60.0, TargetCyan, 6f, UI3DSessionComponent.DepthBehavior.Both);
+        }
         if (route == null || !routeLive)
             return;
         for (int i = 1; i < route.Points.Length; i++)
@@ -982,7 +989,7 @@ internal static partial class WheelControl
         _farFailedMs = 0;
         _farReplanReason = null;
         _zoneTarget = null;
-        _noSafeFor = null;
+        ForgetNoSafe();
         _continuePressed = _skipPressed = false;
     }
 
@@ -1012,6 +1019,7 @@ internal static partial class WheelControl
             {   // user 2026-12-12: stops picked while Pathfinder was OFF count - plan fresh from the journey as it is now
                 _farRoute = null;
                 _farFailedMs = 0;
+                ForgetNoSafe();
             }
             _continuePressed = _skipPressed = false;   // no route key press carries across the switch
             Log.Write($"Pathfinder {(_pathOn ? "on" : "off")}.");
