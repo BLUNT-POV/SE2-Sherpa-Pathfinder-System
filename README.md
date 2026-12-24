@@ -6,7 +6,7 @@
 
 ## What it does
 
-SPS is a Space Engineers 2 plugin for wheeled vehicles. **Sherpa** upgrades the drivetrain with five steering modes (Front, Rear, All Wheel, Crab, Skid), a tipping gauge built from your vehicle's real centre of mass, smarter braking and climb help. **Pathfinder** is a terrain navigation & GPS system: it plans a safe route to your GPS stops around holes, drops, cliffs and slopes your vehicle can't take, and shows it on screen and on a minimap. It's not an autopilot; you are the driver.
+Sherpa/Pathfinder System [SPS] is a Space Engineers 2 plugin for wheeled vehicles. **Sherpa** upgrades the drivetrain with five steering modes (Front, Rear, All Wheel, Crab, Skid), a tipping gauge that shows your own vehicle in its real shapes and paint, with limits built from its real centre of mass, smarter braking and climb help. A **Physics Overlay** shows the centre of mass while you build. **Pathfinder** is a terrain navigation & GPS system: it plans a safe route to your GPS stops around holes, drops, cliffs and slopes your vehicle can't take, and shows it on screen and on a minimap. It's not an autopilot; you are the driver.
 
 
 ## Before you run it
