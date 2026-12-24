@@ -1,5 +1,5 @@
 ﻿# Builds Release and zips a package a player can run without building anything:
-#   SE2Drivetrain.dll, 0Harmony.dll, launch.cmd (double-click), launch.ps1, find-game.ps1, README.md, docs, LICENSE.txt, 0Harmony-LICENSE.txt, BlockShapes-LICENSE.txt, SE2Core-LICENSE.txt,
+#   SE2Drivetrain.dll, 0Harmony.dll, launch.cmd (double-click), launch.ps1, find-game.ps1, README.pdf, LICENSE.txt, 0Harmony-LICENSE.txt, BlockShapes-LICENSE.txt, SE2Core-LICENSE.txt,
 #   built-for.txt (the game build it was compiled against - the launcher won't pick an older one)
 # Output: dist\SE2Drivetrain_v<version>.zip
 param([string]$Version = "0.1.0")
@@ -20,9 +20,8 @@ Copy-Item (Join-Path $repo "bin\Release\0Harmony.dll") $stage
 Copy-Item (Join-Path $repo "tools\launch.cmd") $stage
 Copy-Item (Join-Path $repo "tools\launch.ps1") $stage
 Copy-Item (Join-Path $repo "tools\find-game.ps1") $stage
-Copy-Item (Join-Path $repo "README.md") $stage
-# The README legend's pictures.
-Copy-Item (Join-Path $repo "docs") $stage -Recurse
+# The README as a PDF with its pictures built in.
+& (Join-Path $repo "tools\readme-pdf.ps1") -Out (Join-Path $stage "README.pdf")
 # Sherpa's own licence (MIT).
 Copy-Item (Join-Path $repo "LICENSE") (Join-Path $stage "LICENSE.txt")
 # SE2Core comes from Keen's prototype-engineers skill, also MIT.
