@@ -1,7 +1,7 @@
 ﻿# Builds Release and zips a package a player can run without building anything:
 #   SE2Drivetrain.dll, 0Harmony.dll, launch.cmd (double-click), launch.ps1, find-game.ps1, README.pdf, LICENSE.txt, 0Harmony-LICENSE.txt, BlockShapes-LICENSE.txt, SE2Core-LICENSE.txt,
 #   built-for.txt (the game build it was compiled against - the launcher won't pick an older one)
-# Output: dist\SE2Drivetrain_v<version>.zip
+# Output: dist\SE2-Sherpa-Pathfinder-System_v<version>.zip
 param([string]$Version = "0.1.0")
 $ErrorActionPreference = "Stop"
 $repo = $PSScriptRoot
@@ -45,7 +45,7 @@ if (Test-Path $props) {
     }
 }
 
-$zip = Join-Path $dist "${name}_v$Version.zip"
+$zip = Join-Path $dist "SE2-Sherpa-Pathfinder-System_v$Version.zip"
 if (Test-Path $zip) { Remove-Item $zip -Force }
 # Zip with forward-slash entry names: Compress-Archive in Windows PowerShell 5.1 writes
 # backslashes, which non-Windows unzip tools treat as part of the file name.
