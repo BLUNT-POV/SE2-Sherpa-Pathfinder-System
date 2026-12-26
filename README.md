@@ -1,8 +1,10 @@
 # Sherpa/Pathfinder System [SPS]
 
-**[Watch Part 1: Sherpa on YouTube](https://youtu.be/lYVYcWB2TZk)**
+**Download:** [SE2-Sherpa-Pathfinder-System_v1.0.zip](https://github.com/BLUNT-POV/SE2-Sherpa-Pathfinder-System/releases/download/v1.0/SE2-Sherpa-Pathfinder-System_v1.0.zip)
 
-**[Watch Part 2: Pathfinder on YouTube](https://youtu.be/74A2l-i3rS0)**
+[![YouTube](https://img.shields.io/badge/-FF0000?style=flat&logo=youtube&logoColor=white)](https://youtu.be/lYVYcWB2TZk) **[Watch Part 1: Sherpa on YouTube](https://youtu.be/lYVYcWB2TZk)**
+
+[![YouTube](https://img.shields.io/badge/-FF0000?style=flat&logo=youtube&logoColor=white)](https://youtu.be/74A2l-i3rS0) **[Watch Part 2: Pathfinder on YouTube](https://youtu.be/74A2l-i3rS0)**
 
 ## What it does
 
@@ -17,6 +19,8 @@ checked by anyone. Only run it if you trust the person who gave you this zip, an
 save you care about first.
 
 ## Try it
+
+**Download:** [SE2-Sherpa-Pathfinder-System_v1.0.zip](https://github.com/BLUNT-POV/SE2-Sherpa-Pathfinder-System/releases/download/v1.0/SE2-Sherpa-Pathfinder-System_v1.0.zip)
 
 Download the zip from the [Releases page](https://github.com/BLUNT-POV/SE2-Sherpa-Pathfinder-System/releases). Unzip it into `C:\Games\SPS`, or into your existing plugins folder if you already have one. Then run it one of two ways:
 
